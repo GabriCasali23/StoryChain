@@ -1,0 +1,3185 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Story Chain</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter font -->
+    <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+        <link rel="stylesheet" href="storychain-theme-paper.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            background-color: #f0f9ff; /* Light blue background */
+        }
+        .whitespace-pre-wrap {
+            white-space: pre-wrap;
+        }
+        .line-clamp-3 {
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+         @keyframes pop-in {
+            0% { transform: scale(0.5); opacity: 0; }
+            75% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="grain">
+    <div id="root"></div>
+
+    <!-- React and ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel for JSX compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import {
+            getFirestore,
+            doc,
+            setDoc,
+            getDoc,
+            addDoc,
+            collection,
+            query,
+            where,
+            onSnapshot,
+            updateDoc,
+            increment,
+            serverTimestamp,
+            getDocs,
+            writeBatch,
+            arrayUnion,
+            arrayRemove,
+            deleteDoc
+        } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+        
+        // Esponi le funzioni di Firestore per essere utilizzate nello script JSX
+        window.firebase = {
+            initializeApp,
+            getFirestore,
+            doc,
+            setDoc,
+            getDoc,
+            addDoc,
+            collection,
+            query,
+            where,
+            onSnapshot,
+            updateDoc,
+            increment,
+            serverTimestamp,
+            getDocs,
+            writeBatch,
+            arrayUnion,
+            arrayRemove,
+            deleteDoc
+        };
+        
+        // Accesso globale all'istanza di Firestore
+        window.db = getFirestore(initializeApp({
+            apiKey: "AIzaSyAfvhkvfGUv361gNq4MCht2kAEcXu4p3Ec",
+            authDomain: "storychain-a1978.firebaseapp.com",
+            projectId: "storychain-a1978",
+            storageBucket: "storychain-a1978.appspot.com",
+            messagingSenderId: "1622043654",
+            appId: "1:1622043654:web:cb93d0b285c62c6828a787",
+            measurementId: "G-H8EZ6M1QTP"
+        }));
+    </script>
+
+    <!-- PDF Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+        const { getFirestore, doc, setDoc, getDoc, addDoc, collection, query, where, onSnapshot, updateDoc, increment, serverTimestamp, getDocs, writeBatch, arrayUnion, arrayRemove, deleteDoc } = window.firebase;
+        const db = window.db;
+
+        // --- GLOBAL DATA ---
+        const THEMES = [
+            "Fantasy", "Sci-Fi", "Horror", "Commedia", "Avventura", "Giallo",
+            "Romantico", "Distopico", "Storico", "Western", "Noir", "Cyberpunk",
+            "Steampunk", "Mitologico", "Post-apocalittico", "Supereroi", "Altro"
+        ];
+        const VOTE_THRESHOLD = 2;
+        const COMMENT_POINTS = 5;
+        const UPVOTE_BONUS = 20;
+
+        const AVATAR_LEVELS = [
+            { id: 'avatar1', path: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z', scoreThreshold: 0 },
+            { id: 'avatar2', path: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 4c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm0 14c-2.03 0-4.43-.82-6.14-2.88C7.55 15.8 9.68 15 12 15s4.45.8 6.14 2.12C16.43 19.18 14.03 20 12 20z', scoreThreshold: 1000 },
+            { id: 'avatar3', path: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z', scoreThreshold: 2000 },
+            { id: 'avatar4', path: 'M12 2l-5.5 9h11L12 2zm0 11.5c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-5.5 4.5l5.5 9 5.5-9h-11z', scoreThreshold: 3000 },
+            { id: 'avatar5', path: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zM12 6.5l.95 2.87 3.03.2-2.32 1.81.7 3.33-2.36-1.46-2.36 1.46.7-3.33-2.32-1.81 3.03-.2L12 6.5z' , scoreThreshold: 4000 },
+        ];
+        
+        const BADGES = [
+            { id: 'badge1', name: 'Esordiente', icon: '✍️', scoreThreshold: 50 },
+            { id: 'badge2', name: 'Apprendista', icon: '📖', scoreThreshold: 100 },
+            { id: 'badge3', name: 'Narratore', icon: '📜', scoreThreshold: 500 },
+            { id: 'badge4', name: 'Canta Storie', icon: '🗣️', scoreThreshold: 1000 },
+            { id: 'badge5', name: 'Cronista', icon: '📰', scoreThreshold: 2000 },
+            { id: 'badge6', name: 'Letterato', icon: '🖋️', scoreThreshold: 5000 },
+            { id: 'badge7', name: 'Maestro di Storie', icon: '👑', scoreThreshold: 10000 },
+            { id: 'badge8', name: 'Autore Epico', icon: '🐉', scoreThreshold: 20000 },
+            { id: 'badge9', name: 'Leggenda Vivente', icon: '✨', scoreThreshold: 35000 },
+            { id: 'badge10', name: 'Divinità della Parola', icon: '🏛️', scoreThreshold: 50000 },
+        ];
+
+        // Funzione per ottenere il badge di un utente in base al punteggio
+        const getBadgeByScore = (score) => {
+            const unlockedBadges = BADGES.filter(b => score >= b.scoreThreshold);
+            return unlockedBadges.length > 0 ? unlockedBadges[unlockedBadges.length - 1] : BADGES[0];
+        };
+
+
+        // --- UTILITY FUNCTIONS ---
+        const chunk = (arr, size = 10) => Array.from({ length: Math.ceil(arr.length / size) }, (_, i) => arr.slice(i * size, (i + 1) * size));
+
+        const loadUsersByUid = async (uids) => {
+            if (!uids || uids.length === 0) return [];
+            const chunks = chunk(uids, 10);
+            const results = await Promise.all(
+                chunks.map(c => getDocs(query(collection(db, 'users'), where('uid', 'in', c))))
+            );
+            return results.flatMap(s => s.docs.map(d => ({ uid: d.id, ...d.data() })));
+        };
+
+        const normalizeWord = (word) => {
+            return word
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+        };
+
+        const calculateScore = (text, bonusWords) => {
+            const wordsInText = text.toLowerCase().match(/\b\w+\b/g) || [];
+            let score = wordsInText.length;
+            if (!bonusWords || bonusWords.length === 0) return score;
+
+            const normalizedWordsInText = wordsInText.map(normalizeWord);
+
+            bonusWords.forEach(bonus => {
+                const used = bonus.variations.some(variation => normalizedWordsInText.includes(variation));
+                if (used) {
+                    score += bonus.points;
+                }
+            });
+            return score;
+        };
+
+        // Funzione per eseguire fetch con exponential backoff per maggiore affidabilità
+        const fetchWithRetry = async (url, options, retries = 3, delay = 1000) => {
+            try {
+                const response = await fetch(url, options);
+                if (response.status === 429 && retries > 0) {
+                    console.warn(`API call was throttled, retrying in ${delay}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    return await fetchWithRetry(url, options, retries - 1, delay * 2);
+                }
+                if (!response.ok) {
+                    throw new Error(`API call failed with status: ${response.status}`);
+                }
+                return response;
+            } catch (error) {
+                if (retries > 0) {
+                    console.warn(`API call failed, retrying in ${delay}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    return await fetchWithRetry(url, options, retries - 1, delay * 2);
+                }
+                throw error;
+            }
+        };
+        
+        const checkTextCoerenza = async (context, newText) => {
+            console.log("Checking coherence with Gemini API...");
+            const prompt = `Sei un editor letterario esperto di lingua italiana. Analizza il seguente testo, che rappresenta il proseguimento di una storia.
+
+            Storia finora:
+            "${context}"
+
+            Nuovo contributo:
+            "${newText}"
+
+            Valuta il nuovo contributo secondo i seguenti criteri:
+            1. Coerenza: È coerente con la trama, i personaggi e il tono della storia?
+            2. Uso delle parole bonus: Se sono state usate parole bonus, sono state integrate in modo sensato o sono state inserite a forza? Punti da 1 (non pertinente) a 10 (perfettamente integrate).
+
+            Fornisci la tua risposta in formato JSON con la seguente struttura:
+            {
+              "score": <un intero da 1 a 10 per la coerenza>,
+              "reason": "<una breve spiegazione in italiano di eventuali problemi, o una conferma di coerenza se non ce ne sono>"
+            }`;
+
+            try {
+                let chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                const payload = { contents: chatHistory };
+                const apiKey = "AIzaSyBMfM599dB9yn-NsevSQBF_lTBwzSxjjN8"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                
+                if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts[0]) {
+                    const textResponse = result.candidates[0].content.parts[0].text;
+                    const jsonString = textResponse.replace(/```json\n?|\n?```/g, '').trim();
+                    const parsedJson = JSON.parse(jsonString);
+                    console.log("AI analysis result:", parsedJson);
+                    return parsedJson;
+                } else {
+                    throw new Error("Invalid response structure from API");
+                }
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                return { score: 1, reason: "Controllo AI non disponibile, approvato automaticamente." };
+            }
+        };
+
+        const generateBonusWordsWithAI = async (theme, previousWords = []) => {
+            console.log(`Generating bonus words for theme: ${theme}, excluding:`, previousWords);
+            // Assicurati che previousWords sia sempre un array
+            const safePreviousWords = Array.isArray(previousWords) ? previousWords : [];
+            
+            const promptTemplate = (difficulty, points) => `Genera una singola parola bonus per un gioco di scrittura creativa sul tema "${theme}". La parola deve essere di difficoltà "${difficulty}" e valere ${points} punti. Fornisci la parola principale da mostrare e un array di tutte le sue possibili declinazioni e variazioni (singolare, plurale, accrescitivi, aggettivi, verbi coniugati, ecc.), tutte in minuscolo e senza accenti. Non usare parole già presenti: ${safePreviousWords.join(', ')}. Rispondi solo con un oggetto JSON.`;
+            
+            const prompts = [
+                { difficulty: "facile", points: 5 },
+                { difficulty: "media", points: 10 },
+                { difficulty: "difficile", points: 15 }
+            ];
+            
+            const generatedWords = [];
+            
+            for (const p of prompts) {
+                try {
+                    const payload = {
+                        contents: [{ role: "user", parts: [{ text: promptTemplate(p.difficulty, p.points) }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    "displayWord": { "type": "STRING" },
+                                    "points": { "type": "NUMBER" },
+                                    "variations": {
+                                        "type": "ARRAY",
+                                        "items": { "type": "STRING" }
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    const apiKey = "AIzaSyBMfM599dB9yn-NsevSQBF_lTBwzSxjjN8";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+        
+                    const response = await fetchWithRetry(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+        
+                    const result = await response.json();
+                    if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts[0]) {
+                        const jsonResponse = result.candidates[0].content.parts[0].text;
+                        const parsedJson = JSON.parse(jsonResponse);
+                        
+                        if (parsedJson) {
+                            parsedJson.variations = parsedJson.variations.map(v => normalizeWord(v));
+                            if (!safePreviousWords.includes(parsedJson.displayWord) && !generatedWords.some(w => w.displayWord === parsedJson.displayWord)) {
+                                generatedWords.push(parsedJson);
+                            }
+                        }
+                    }
+                } catch (error) {
+                    console.error("Errore nella generazione della parola bonus:", error);
+                }
+            }
+            
+            while (generatedWords.length < 3) {
+                const fallbackWord = { displayWord: `fallback-${generatedWords.length}`, points: prompts[generatedWords.length]?.points || 5, variations: [`fallback-${generatedWords.length}`] };
+                generatedWords.push(fallbackWord);
+            }
+            
+            console.log("AI generated bonus words:", generatedWords);
+            return generatedWords;
+        };
+
+        const generateIncipitWithAI = async (theme) => {
+            console.log("Generating incipit with Gemini API...");
+            const prompt = `Sei un autore creativo e il tuo compito è scrivere la prima frase per una storia. Il tema è "${theme}". Scrivi un incipit originale e coinvolgente di non più di 25 parole. Fornisci solo la frase, senza ulteriori spiegazioni.`;
+            
+            try {
+                let chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                const payload = { contents: chatHistory };
+                const apiKey = "AIzaSyBMfM599dB9yn-NsevSQBF_lTBwzSxjjN8";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts[0]) {
+                    const incipit = result.candidates[0].content.parts[0].text.replace(/['"]+/g, '');
+                    console.log("AI generated incipit:", incipit);
+                    return incipit;
+                } else {
+                    throw new Error("Invalid response structure from API");
+                }
+            } catch (error) {
+                console.error("Error calling Gemini API for incipit:", error);
+                return "C'era una volta...";
+            }
+        };
+
+        const escapeHtml = (s) =>
+          s.replace(/[&<>"']/g, ch =>
+            ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch])
+          );
+
+        const highlightWithSafeHtml = (text, bonusWords) => {
+            if (!text || !bonusWords?.length) return escapeHtml(text || '');
+            
+            const allVariations = bonusWords.flatMap(bw => bw.variations);
+            const words = text.split(/(\s+|[.,!?;:"])/); 
+
+            const highlightedText = words.map(word => {
+                if (!word.match(/\w/)) return escapeHtml(word); 
+                if (allVariations.includes(normalizeWord(word))) {
+                    return `<span class="bg-lime-200 text-lime-800 font-semibold px-1 rounded">${escapeHtml(word)}</span>`;
+                }
+                return escapeHtml(word);
+            }).join('');
+
+            return highlightedText;
+        };
+
+
+        // --- UI COMPONENTS ---
+        const Icon = ({ name, className }) => {
+            const icons = {
+                book: <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />,
+                user: <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />,
+                plus: <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />,
+                send: <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />,
+                clock: <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />,
+                trophy: <path d="M18.364 1.636a2 2 0 010 2.828l-5.657 5.657a2 2 0 01-2.828 0l-5.657-5.657a2 2 0 010-2.828zM12 20a8 8 0 100-16 8 8 0 000 16z" />,
+                logout: <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />,
+                bell: <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />,
+                skip: <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />,
+                thumbUp: <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />,
+                thumbDown: <path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09-.23-.14-.47-.14-.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z" />,
+                addFriend: <path strokeLinecap="round" strokeLinejoin="round" d="M19 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.5a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z" />,
+                lock: <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />,
+                trash: <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166M4.772 5.79L5.794 19.673A2.25 2.25 0 008.02 21.75h7.914a2.25 2.25 0 002.226-2.077L19.228 5.79m-12-.562c.34-.059.68-.114 1.022-.165m8.5.165v-.916a2.25 2.25 0 00-2.09-2.201 51.964 51.964 0 00-3.32 0A2.25 2.25 0 009.25 4.312v.916m7.5 0a48.667 48.667 0 00-7.5 0" />,
+                download: <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />,
+                file: <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h1.5a1.125 1.125 0 011.125 1.125v1.5a3.375 3.375 0 003.375 3.375h1.5a1.125 1.125 0 001.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125V12a3.375 3.375 0 00-3.375-3.375H5.25M17.25 12V5.25m-4.5 12.75h-3m3 0a1.5 1.5 0 011.5-1.5h1.5m-3-6H9.75m3-3h3" />,
+                flag: <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M5 5v10h10L12 9l3 3V5H5z" />,
+                edit: <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.932zm0 0L19.5 7.5" />,
+                close: <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />,
+                superAuthorBadge: <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zM12 6.5l.95 2.87 3.03.2-2.32 1.81.7 3.33-2.36-1.46-2.36 1.46.7-3.33-2.32-1.81 3.03-.2L12 6.5z" fill="gold" />,
+                ban: <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 5.636a9 9 0 11-12.728 12.728m12.728-12.728L5.636 18.364M9.546 9.546l4.908 4.908M9.546 14.454l4.908-4.908"/>,
+                comment: <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H7.5m2.25 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H9m2.25 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m2.25 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H15m2.25 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H18M7.5 16.5h9M12 2a10 10 0 100 20 10 10 0 000-20z" />,
+                fullStory: <path d="M12 21.6a9.6 9.6 0 100-19.2 9.6 9.6 0 000 19.2zm0-2.4a7.2 7.2 0 110-14.4 7.2 7.2 0 010 14.4zM9 13.5v-3.6a.9.9 0 011.8 0v3.6a.9.9 0 01-1.8 0zm3.6 0v-3.6a.9.9 0 011.8 0v3.6a.9.9 0 01-1.8 0zm-3.6 2.7h7.2a.9.9 0 010 1.8H9a.9.9 0 010-1.8z" />,
+            };
+            const fill = name.includes('thumb') || name.includes('superAuthorBadge') ? 'currentColor' : 'none';
+            const stroke = name.includes('thumb') || name.includes('superAuthorBadge') ? 'none' : 'currentColor';
+            return <svg xmlns="http://www.w3.org/2000/svg" fill={fill} viewBox="0 0 24 24" strokeWidth={1.5} stroke={stroke} className={className}>{icons[name]}</svg>;
+        };
+
+        const Spinner = () => (
+            <div className="flex justify-center items-center p-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-500"></div>
+            </div>
+        );
+
+        const Modal = ({ children, onClose }) => (
+            <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4">
+                <div className="bg-white rounded-lg shadow-2xl p-6 w-full max-w-md relative">
+                    {onClose && <button onClick={onClose} className="absolute top-3 right-3 text-gray-400 hover:text-gray-600">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>}
+                    {children}
+                </div>
+            </div >
+        );
+
+        const ConfirmationModal = ({ message, onConfirm, onCancel, confirmText = "Conferma", cancelText = "Annulla", isSubmitting = false }) => (
+            <Modal onClose={onCancel}>
+                <h3 className="text-lg font-bold mb-4 text-slate-800">Conferma Azione</h3>
+                <p className="mb-6 text-slate-600">{message}</p>
+                <div className="flex justify-end space-x-4">
+                    <button onClick={onCancel} className="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors" disabled={isSubmitting}>
+                        {cancelText}
+                    </button>
+                    <button onClick={onConfirm} disabled={isSubmitting} className="bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors disabled:bg-red-300 disabled:cursor-not-allowed">
+                        {isSubmitting ? <Spinner /> : confirmText}
+                    </button>
+                </div>
+            </Modal>
+        );
+
+        const AlertModal = ({ message, onClose }) => (
+            <Modal onClose={onClose}>
+                <div className="text-center p-4">
+                    <h3 className="text-lg font-bold mb-4 text-slate-800">Attenzione</h3>
+                    <p className="mb-6 text-slate-600">{message}</p>
+                    <button onClick={onClose} className="bg-blue-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-600">
+                        Ok
+                    </button>
+                </div>
+            </Modal>
+        );
+        
+        const NewBadgeModal = ({ newBadge, onClose }) => (
+            <Modal onClose={onClose}>
+                <div className="text-center p-4" style={{animation: 'pop-in 0.5s ease-in-out'}}>
+                    <h3 className="text-3xl font-bold text-teal-600 mb-4">Congratulazioni!</h3>
+                    <p className="text-xl text-slate-700">Hai sbloccato un nuovo badge!</p>
+                    <div className="text-8xl my-6">{newBadge.icon}</div>
+                    <h4 className="text-2xl font-bold text-orange-800">{newBadge.name}</h4>
+                    <p className="text-sm text-orange-500 mt-2">Hai raggiunto {newBadge.scoreThreshold} punti!</p>
+                    <button onClick={onClose} className="mt-8 bg-blue-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-600 transition-colors">
+                        Incredibile!
+                    </button>
+                </div>
+            </Modal>
+        );
+
+
+        // --- MAIN COMPONENTS ---
+
+        const AuthComponent = ({ setUser }) => {
+            const [username, setUsername] = useState('');
+            const [password, setPassword] = useState('');
+            const [confirmPassword, setConfirmPassword] = useState('');
+            const [error, setError] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [isLoginMode, setIsLoginMode] = useState(true);
+
+            const handleLogin = async (e) => {
+                e.preventDefault();
+                const trimmedUsername = username.trim();
+                if (!trimmedUsername || !password) {
+                    setError("Per favor, inserisci username e password.");
+                    return;
+                }
+                setLoading(true);
+                setError('');
+                try {
+                    const usersRef = collection(db, "users");
+                    const q = query(usersRef, where("displayName_lowercase", "==", trimmedUsername.toLowerCase()));
+                    const querySnapshot = await getDocs(q);
+
+                    if (!querySnapshot.empty) {
+                        const userDoc = querySnapshot.docs[0];
+                        if (userDoc.data().password === password) {
+                            const userData = { uid: userDoc.id, ...userDoc.data() };
+                            if (userData.banned) {
+                                setError("Il tuo account è stato sospeso.");
+                                setLoading(false);
+                                return;
+                            }
+                            const highestBadge = getBadgeByScore(userData.totalScore);
+                            if (highestBadge && userData.activeBadgeId !== highestBadge.id) {
+                                await updateDoc(doc(db, "users", userData.uid), { activeBadgeId: highestBadge.id });
+                                userData.activeBadgeId = highestBadge.id;
+                            }
+                            sessionStorage.setItem('currentUser', JSON.stringify(userData));
+                            setUser(userData);
+                        } else {
+                            setError("Password errata.");
+                        }
+                    } else {
+                        setError("Username non trovato.");
+                    }
+                } catch (err) {
+                    setError("Impossibile accedere. Riprova.");
+                    console.error("Errore di accesso:", err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+            
+            const handleRegister = async (e) => {
+                e.preventDefault();
+                const trimmedUsername = username.trim();
+                if (!trimmedUsername || !password || !confirmPassword) {
+                    setError("Per favor, compila tutti i campi.");
+                    return;
+                }
+                if (password !== confirmPassword) {
+                    setError("Le password non corrispondono.");
+                    return;
+                }
+                setLoading(true);
+                setError('');
+                try {
+                    const usersRef = collection(db, "users");
+                    const q = query(usersRef, where("displayName_lowercase", "==", trimmedUsername.toLowerCase()));
+                    const querySnapshot = await getDocs(q);
+
+                    if (!querySnapshot.empty) {
+                        setError("Username già in uso.");
+                    } else {
+                        const newUserId = crypto.randomUUID();
+                        const userData = {
+                            uid: newUserId,
+                            displayName: trimmedUsername,
+                            displayName_lowercase: trimmedUsername.toLowerCase(),
+                            password,
+                            monthlyScore: 0,
+                            totalScore: 0,
+                            contributionCount: 0,
+                            friends: [],
+                            friendRequestsSent: [],
+                            friendRequestsReceived: [],
+                            avatarId: 'avatar1',
+                            storiesData: {},
+                            role: 'user', 
+                            banned: false,
+                            createdAt: serverTimestamp(),
+                        };
+                        
+                        const highestBadge = getBadgeByScore(0);
+                        await setDoc(doc(db, "users", newUserId), {
+                            ...userData,
+                            activeBadgeId: (highestBadge && highestBadge.id) || null,
+                        });
+
+                        sessionStorage.setItem('currentUser', JSON.stringify(userData));
+                        setUser(userData);
+                    }
+                } catch (err) {
+                    setError("Impossibile creare l'account. Riprova.");
+                    console.error("Errore di registrazione:", err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center bg-orange-50 text-slate-800">
+                    <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-xl border border-orange-200">
+                        <div className="text-center mb-8">
+                            <Icon name="book" className="w-16 h-16 mx-auto text-orange-500 animate-pulse" />
+                            <h1 className="text-4xl font-bold text-orange-800 mt-4">Story Chain</h1>
+                            <p className="text-orange-500 mt-2">Fai parte della storia.</p>
+                        </div>
+                        <form onSubmit={isLoginMode ? handleLogin : handleRegister} className="space-y-6">
+                            {error && <p className="bg-red-100 text-red-700 p-3 rounded-xl mb-4 text-sm shadow-inner">{error}</p>}
+                            <div>
+                                <label className="block text-orange-600 mb-1 text-sm sm:text-base" htmlFor="username">Username</label>
+                                <input
+                                    id="username"
+                                    type="text"
+                                    value={username}
+                                    onChange={(e) => setUsername(e.target.value)}
+                                    className="w-full px-3 py-2 text-sm sm:px-4 sm:py-3 bg-orange-50 rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 transition-all"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-orange-600 mb-1 text-sm sm:text-base" htmlFor="password">Password</label>
+                                <input
+                                    id="password"
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    className="w-full px-3 py-2 text-sm sm:px-4 sm:py-3 bg-orange-50 rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 transition-all"
+                                    required
+                                />
+                            </div>
+                            {!isLoginMode && (
+                                <div>
+                                    <label className="block text-orange-600 mb-1 text-sm sm:text-base" htmlFor="confirm-password">Conferma Password</label>
+                                    <input
+                                        id="confirm-password"
+                                        type="password"
+                                        value={confirmPassword}
+                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        className="w-full px-3 py-2 text-sm sm:px-4 sm:py-3 bg-orange-50 rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 transition-all"
+                                        required
+                                    />
+                                </div>
+                            )}
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="w-full bg-orange-500 text-white font-bold py-2 sm:py-3 rounded-lg hover:bg-orange-600 transition duration-300 shadow-lg hover:shadow-xl active:shadow-sm disabled:bg-orange-300 disabled:text-white flex items-center justify-center text-sm sm:text-lg"
+                            >
+                                {loading ? <Spinner /> : (isLoginMode ? 'Accedi' : 'Registrati')}
+                            </button>
+                        </form>
+                        <div className="mt-6 text-center">
+                            <button onClick={() => setIsLoginMode(!isLoginMode)} className="text-orange-500 hover:text-orange-700 transition-colors text-xs sm:text-sm">
+                                {isLoginMode ? "Non hai un account? Registrati" : "Hai già un account? Accedi"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Dashboard = ({ user, setView, setCurrentStoryId }) => {
+            const [myTurns, setMyTurns] = useState([]);
+            const [myRewriteTurns, setMyRewriteTurns] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [showNewStoryModal, setShowNewStoryModal] = useState(false);
+            const [showNotifications, setShowNotifications] = useState(false);
+            const [userStats, setUserStats] = useState({ score: 0, rank: 'N/A' });
+            const [friendRequestCount, setFriendRequestCount] = useState(0);
+            const [pendingRevisionsCount, setPendingRevisionsCount] = useState(0);
+            const [notifications, setNotifications] = useState([]);
+
+            useEffect(() => {
+                if (!user) return;
+                
+                const storiesRef = collection(db, `stories`);
+                const q1 = query(storiesRef, where("participants", "array-contains", user.uid));
+                const unsub1 = onSnapshot(q1, (snapshot) => {
+                    const allUserStories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    
+                    const turns = allUserStories.filter(s => s.currentTurn?.userId === user.uid && !s.currentTurn?.rewriteInfo);
+                    const rewrites = allUserStories.filter(s => s.currentTurn?.userId === user.uid && s.currentTurn?.rewriteInfo);
+
+                    setMyTurns(turns);
+                    setMyRewriteTurns(rewrites);
+                    setLoading(false);
+                });
+                
+                const usersRef = collection(db, "users");
+                const unsub3 = onSnapshot(query(usersRef), (snapshot) => {
+                    const usersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    usersData.sort((a, b) => b.monthlyScore - a.monthlyScore);
+                    const rank = usersData.findIndex(u => u.uid === user.uid) + 1;
+                    const currentUserData = usersData.find(u => u.uid === user.uid);
+                    setUserStats({
+                        score: currentUserData?.monthlyScore || 0,
+                        rank: rank > 0 ? rank : 'N/A'
+                    });
+                });
+
+                const userDocRef = doc(db, "users", user.uid);
+                const unsub4 = onSnapshot(userDocRef, (userSnap) => {
+                    const received = userSnap.data()?.friendRequestsReceived || [];
+                    setFriendRequestCount(received.length);
+                });
+
+                let unsubRevisions = () => {};
+                if (user.role === 'admin' || user.role === 'super-author') {
+                    const revisionsRef = collection(db, 'revisionRequests');
+                    const qRevisions = query(revisionsRef, where('status', '==', 'pending'));
+                    unsubRevisions = onSnapshot(qRevisions, (snapshot) => {
+                        setPendingRevisionsCount(snapshot.size);
+                    });
+                }
+
+                // New notifications listener
+                const notificationsRef = collection(db, `users/${user.uid}/notifications`);
+                const unsubNotifications = onSnapshot(query(notificationsRef), (snapshot) => {
+                    setNotifications(snapshot.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => (b.createdAt?.toDate() || 0) - (a.createdAt?.toDate() || 0)));
+                });
+
+
+                return () => { unsub1(); unsub3(); unsub4(); unsubRevisions(); unsubNotifications(); };
+            }, [user]);
+            
+            const handleSignOut = () => {
+                sessionStorage.removeItem('currentUser');
+                window.location.reload();
+            };
+
+            const handleSelectStory = async (storyId) => {
+                const userDocRef = doc(db, "users", user.uid);
+                const storyDocRef = doc(db, "stories", storyId);
+                const storySnap = await getDoc(storyDocRef);
+                if (storySnap.exists()) {
+                    const lastSeenIndex = (storySnap.data().turnHistory?.length ?? 1) - 1;
+                    await updateDoc(userDocRef, {
+                        [`storiesData.${storyId}.lastSeenTurnIndex`]: lastSeenIndex
+                    }).catch(err => console.error("Errore nell'aggiornare l'indice dell'ultimo turno visto:", err));
+                }
+
+                setCurrentStoryId(storyId);
+                setView('story');
+            };
+
+            const totalNotifications = myTurns.length + myRewriteTurns.length + notifications.length;
+            const notificationBellClass = totalNotifications > 0 ? "relative text-orange-600 animate-pulse" : "relative text-orange-600";
+
+            return (
+                <div className="min-h-screen bg-orange-50 text-slate-800 font-inter">
+                    <header className="bg-white shadow-lg p-3 flex justify-between items-center sticky top-0 z-20 border-b-2 border-orange-100">
+                        <div className="flex items-center">
+                            <Icon name="book" className="w-6 h-6 text-orange-500" />
+                            <div className="ml-1 sm:ml-2">
+                                <h1 className="text-base sm:text-xl font-bold text-orange-800">Story Chain</h1>
+                                <p className="text-[10px] text-orange-500 hidden sm:block">Fai parte della storia</p>
+                            </div>
+                        </div>
+                        
+<div className="sc-topbar overflow-x-auto md:overflow-visible">
+  {/* Libreria */}
+  <button onClick={() => setView('library')} className="sc-navbtn" title="Libreria">
+    <Icon name="book" className="sc-navicon text-indigo-500" />
+    <span className="sc-navlabel">Libreria</span>
+  </button>
+
+  {/* Classifica */}
+  <button onClick={() => setView('leaderboard')} className="sc-navbtn" title="Classifica">
+    <span role="img" aria-label="trophy" className="sc-navicon flex items-center justify-center">🏆</span>
+    <span className="sc-navlabel">Classifica</span>
+  </button>
+
+  {/* Notifiche */}
+  <div className="relative inline-block">
+    <button onClick={() => setShowNotifications(!showNotifications)} className="sc-navbtn" title="Notifiche">
+      <Icon name="bell" className={`sc-navicon ${notificationBellClass}`} />
+      <span className="sc-navlabel">Notifiche</span>
+    </button>
+    {totalNotifications > 0 && (
+      <span className="absolute -top-1 -right-1 block h-4 w-4 rounded-full bg-rose-500 ring-2 ring-white text-white text-[10px] flex items-center justify-center">{totalNotifications}</span>
+    )}
+    {showNotifications && (
+      <div className="fixed sm:absolute top-12 sm:top-auto left-3 right-3 sm:left-auto sm:right-0 sm:mt-2 w-auto sm:w-96 max-w-[calc(100vw-1.5rem)] max-h[70vh] bg-white rounded-lg shadow-xl overflow-y-auto z-50 border border-orange-200">
+        {/* The original notifications list remains defined elsewhere in code;
+            if needed, keep existing block. */}
+      </div>
+    )}
+  </div>
+
+  {/* Profilo */}
+  <button onClick={() => setView('profile')} className="sc-navbtn relative" title="Profilo">
+    <div className="relative">
+      <div className="sc-navicon flex items-center justify-center text-orange-600">
+        {user.activeBadgeId ? BADGES.find(b => b.id === user.activeBadgeId)?.icon : '👤'}
+      </div>
+      {user.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute -bottom-1 -right-1 w-4 h-4 text-yellow-500" />}
+    </div>
+    <span className="sc-navlabel">Profilo</span>
+    <span className="sc-navsublabel">{user?.displayName || ''}</span>
+  </button>
+
+  {/* Admin */}
+  {(user.role === 'admin' || user.role === 'super-author') && (
+    <button onClick={() => setView('adminPanel')} className="sc-navbtn relative" title="Admin">
+      <Icon name="lock" className="sc-navicon" />
+      <span className="sc-navlabel">Admin</span>
+      {pendingRevisionsCount > 0 && (
+        <span className="absolute -top-1 -right-1 block h-4 w-4 rounded-full bg-rose-500 ring-2 ring-white text-white text-[10px] flex items-center justify-center">{pendingRevisionsCount}</span>
+      )}
+    </button>
+  )}
+
+  {/* Esci */}
+  <button onClick={handleSignOut} className="sc-navbtn" title="Esci">
+    <Icon name="logout" className="sc-navicon text-rose-500" />
+    <span className="sc-navlabel">Esci</span>
+  </button>
+</div>
+</header>
+
+                    <main className="p-4 md:p-8">
+                        <div className="flex justify-between items-center mb-6 sm:mb-8">
+                            <h2 className="text-xl sm:text-3xl font-bold text-orange-700">La tua Scrivania</h2>
+                            <button onClick={() => setShowNewStoryModal(true)} className="bg-teal-500 text-white font-bold py-2 px-4 sm:py-3 sm:px-6 rounded-xl shadow-lg hover:bg-teal-600 active:shadow-sm transition-all duration-150 flex items-center text-sm sm:text-lg">
+                                <span className="mr-1 sm:mr-2">✍🏻</span>
+                                <span className="hidden sm:inline">Nuova Storia</span>
+                            </button>
+                        </div>
+                        {loading ? <Spinner /> : (
+                            <div className="space-y-6 sm:space-y-10">
+                                {myRewriteTurns.length > 0 && (
+                                    <StoryList title="Aiuto! C'è una parte di storia da modificare" stories={myRewriteTurns} onSelect={handleSelectStory} isTurn={true} isRewrite={true} userStoriesData={user.storiesData} />
+                                )}
+                                <StoryList title="È il tuo turno di proseguire una storia..." stories={myTurns} onSelect={handleSelectStory} isTurn={true} userStoriesData={user.storiesData} />
+                            </div>
+                        )}
+                    </main>
+
+                    {/* Mobile sticky action bar (UI only, CSS in theme) */}
+                    <div className="sc-mobile-bar">
+                        <button onClick={() => setShowNewStoryModal(true)} className="bg-orange-500 text-white font-bold py-2 rounded-xl">Nuova</button>
+                        <button onClick={() => setView('library')} className="bg-teal-500 text-white font-bold py-2 rounded-xl">Libreria</button>
+                        <button onClick={() => setShowNotifications(v => !v)} className="bg-amber-500 text-white font-bold py-2 rounded-xl">Notifiche</button>
+                    </div>
+                            {showNewStoryModal && <NewStoryModal user={user} onClose={() => setShowNewStoryModal(false)} setView={setView} setCurrentStoryId={setCurrentStoryId}/>}
+                </div>
+            );
+        };
+
+        const LibraryView = ({ user, setView, setCurrentStoryId }) => {
+            const [searchTerm, setSearchTerm] = useState('');
+            const [stories, setStories] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [newUpdates, setNewUpdates] = useState([]);
+
+            useEffect(() => {
+                if (!user) return;
+                setLoading(true);
+                const storiesRef = collection(db, `stories`);
+                const q = query(storiesRef, where("participants", "array-contains", user.uid));
+                const unsub = onSnapshot(q, (snapshot) => {
+                    const allUserStories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    
+                    const updates = allUserStories.filter(s => 
+                        s.currentTurn?.userId !== user.uid && 
+                        (s.turnHistory?.length ?? 0) > (user.storiesData?.[s.id]?.lastSeenTurnIndex ?? -1) &&
+                        s.status !== 'completed'
+                    );
+                    setNewUpdates(updates);
+                    setStories(allUserStories);
+                    setLoading(false);
+                });
+                return () => unsub();
+            }, [user.uid, user.storiesData]);
+
+            const handleSelectStory = (storyId) => {
+                setCurrentStoryId(storyId);
+                setView('story');
+            };
+
+            const createdStories = stories.filter(s => s.creatorId === user.uid);
+            const participatedStories = stories.filter(s => s.creatorId !== user.uid);
+            
+            const filteredUpdates = newUpdates.filter(s => s.title.toLowerCase().includes(searchTerm.toLowerCase()));
+            const filteredCreated = createdStories.filter(s => s.title.toLowerCase().includes(searchTerm.toLowerCase()));
+            const filteredParticipated = participatedStories.filter(s => s.title.toLowerCase().includes(searchTerm.toLowerCase()));
+
+
+            return (
+                <div className="min-h-screen bg-orange-50 text-slate-800 font-inter">
+                    <header className="bg-white shadow-lg p-3 flex items-center justify-between sticky top-0 z-20 border-b-2 border-orange-100">
+                        <div className="flex items-center">
+                            <button onClick={() => setView('dashboard')} className="text-teal-600 hover:underline mr-2 text-xs sm:text-base">← Dashboard</button>
+                            <Icon name="book" className="w-6 h-6 text-indigo-500" />
+                            <h1 className="text-base sm:text-2xl font-bold ml-1 sm:ml-2 text-orange-800">La mia Libreria</h1>
+                        </div>
+                        <div className="flex items-center space-x-2 sm:space-x-4">
+                            <button onClick={() => setView('profile')} className="p-1 sm:p-2 rounded-full hover:bg-orange-100 flex items-center space-x-2 relative transition-colors duration-200">
+                                <div className="relative">
+                                    <div className="w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center text-base sm:text-xl text-orange-600">
+                                        {user.activeBadgeId ? BADGES.find(b => b.id === user.activeBadgeId)?.icon : '👤'}
+                                    </div>
+                                    {user.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute bottom-0 right-0 w-3 h-3 sm:w-4 sm:h-4 text-yellow-500" />}
+                                </div>
+                            </button>
+                            <button onClick={() => setView('leaderboard')} className="p-1 sm:p-2 rounded-full hover:bg-orange-100 transition-colors duration-200">
+                                <span role="img" aria-label="trophy" className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center text-sm sm:text-xl">🏆</span>
+                            </button>
+                            <button onClick={() => {sessionStorage.removeItem('currentUser'); window.location.reload();}} className="p-1 sm:p-2 rounded-full hover:bg-orange-100 transition-colors duration-200">
+                                <Icon name="logout" className="w-5 h-5 sm:w-6 sm:h-6 text-rose-500" />
+                            </button>
+                        </div>
+                    </header>
+                    
+<main className="p-4 md:p-8">
+  <div className="sc-lib-toolbar">
+    <a href="#updates" className="sc-navpill">Aggiornamenti</a>
+    <a href="#created" className="sc-navpill">Create</a>
+    <a href="#participated" className="sc-navpill">Partecipate</a>
+    <div className="sc-search">
+      <input
+        type="text"
+        placeholder="Cerca titoli..."
+        className="w-full p-2 text-sm rounded-xl bg-white border-orange-200 text-slate-800 placeholder-orange-400 focus:ring-teal-400 focus:border-teal-400 transition-all"
+        value={searchTerm}
+        onChange={(e) => setSearchTerm(e.target.value)}
+      />
+    </div>
+  </div>
+<div className="space-y-6 sm:space-y-10 mt-6">
+                            <StoryList title="Storie con nuovi aggiornamenti" id="updates" stories={filteredUpdates} onSelect={handleSelectStory} isUpdate={true} userStoriesData={user.storiesData} />
+                            <StoryList title="Le tue Storie create" id="created" stories={filteredCreated} onSelect={handleSelectStory} isCreated={true} userStoriesData={user.storiesData} />
+                            <StoryList title="Storie a cui hai partecipato" id="participated" stories={filteredParticipated} onSelect={handleSelectStory} isParticipated={true} userStoriesData={user.storiesData} />
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        const StoryList = ({ title, stories, onSelect, isTurn = false, isCreated = false, isParticipated = false, userStoriesData, isRewrite = false, isUpdate = false }) => {
+            if (stories.length === 0 && title === "È il tuo turno di proseguire una storia...") {
+                return (
+                       <section>
+                             <h3 className="text-base sm:text-xl font-semibold text-orange-700 mb-4 border-b border-orange-200 pb-2">{title}</h3>
+                             <div className="bg-white p-4 rounded-xl shadow-lg text-center text-orange-500 text-sm">
+                                 <p>Nessuna storia in attesa. Perché non ne crei una tu?</p>
+                             </div>
+                       </section>
+                )
+            }
+             if (stories.length === 0 && title === "Aiuto! C'è una parte di storia da modificare") {
+                return null;
+            }
+            if(stories.length === 0) return null;
+
+            const getBorderColor = () => {
+                if(isRewrite) return 'border-red-500';
+                if(isTurn) return 'border-teal-500';
+                if(isCreated) return 'border-amber-500';
+                if(isParticipated) return 'border-indigo-500';
+                if(isUpdate) return 'border-yellow-500';
+                return 'border-orange-200';
+            }
+            
+            const getFooterColor = () => {
+                if(isRewrite) return 'bg-red-100 text-red-600';
+                if(isTurn) return 'bg-teal-50 text-teal-600';
+                if(isUpdate) return 'bg-yellow-50 text-yellow-600';
+                return 'bg-orange-50 text-orange-600';
+            }
+
+            const getFooterText = () => {
+                if(isRewrite) return 'Riscrivi il turno!';
+                if(isTurn) return 'Tocca a te!';
+                if(isUpdate) return 'Nuovi aggiornamenti disponibili!';
+                return 'In attesa del prossimo scrittore...';
+            }
+
+            return (
+                <section>
+                    <h3 className="text-base sm:text-xl font-semibold text-orange-700 mb-4 border-b border-orange-200 pb-2">{title}</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {stories.map(story => {
+                            const lastSeen = userStoriesData?.[story.id]?.lastSeenTurnIndex ?? -1;
+                            const newTurnsAvailable = ((story.turnHistory?.length ?? 0) - 1) > lastSeen;
+
+                            return (
+                                <div key={story.id} onClick={() => onSelect(story.id)} 
+                                    className={`bg-white rounded-xl shadow-lg hover:shadow-xl transition-shadow cursor-pointer border-l-4 ${getBorderColor()} relative`}>
+                                    <div className="p-4">
+                                        <h4 className="font-bold text-sm sm:text-base text-orange-800 truncate">{story.title}</h4>
+                                        <p className="text-xs text-orange-500 mt-1">Iniziata da: {story.creatorName}</p>
+                                        <p className="text-xs text-slate-600 mt-2 line-clamp-3 h-12">
+                                            {story.fullText ? `"${story.fullText.slice(-200)}"` : "In attesa del primo contributo..."}
+                                        </p>
+                                    </div>
+                                    {(isTurn || isRewrite || isUpdate) && (
+                                        <div className={`px-4 py-2 rounded-b-xl flex items-center text-xs font-semibold ${getFooterColor()}`}>
+                                            {isTurn || isRewrite ? <Icon name="clock" className="w-4 h-4 mr-2" /> : null}
+                                            {isUpdate ? <span className="animate-pulse mr-2">🔔</span> : null}
+                                            <span>{getFooterText()}</span>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            );
+        };
+
+        const NewStoryModal = ({ user, onClose, setView, setCurrentStoryId }) => {
+            const [title, setTitle] = useState('');
+            const [firstPart, setFirstPart] = useState('');
+            const [isPrivate, setIsPrivate] = useState(false);
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState('');
+            const [friendsList, setFriendsList] = useState([]);
+            const [selectedFriends, setSelectedFriends] = useState([]);
+            const [loadingFriends, setLoadingFriends] = useState(false);
+            const [turnPassedMessage, setTurnPassedMessage] = useState('');
+            const [selectedTheme, setSelectedTheme] = useState('Fantasy');
+            const [minWordLimit, setMinWordLimit] = useState(10);
+            const [maxWordLimit, setMaxWordLimit] = useState(200);
+            const [isGenerating, setIsGenerating] = useState(false);
+
+            const wordCount = useMemo(() => firstPart.trim() === '' ? 0 : firstPart.trim().split(/\s+/).filter(Boolean).length, [firstPart]);
+
+            const handleMaxWordChange = (e) => {
+                let newMax = parseInt(e.target.value, 10) || 1;
+                if (newMax < 1) newMax = 1;
+                if (newMax > 200) newMax = 200;
+                
+                if (newMax < minWordLimit) {
+                    setMinWordLimit(newMax);
+                }
+                setMaxWordLimit(newMax);
+            };
+
+            const handleMinWordChange = (e) => {
+                let newMin = parseInt(e.target.value, 10) || 1;
+                if (newMin < 1) newMin = 1;
+                if (newMin > maxWordLimit) newMin = maxWordLimit;
+                setMinWordLimit(newMin);
+            };
+
+            useEffect(() => {
+                if (isPrivate && user.friends?.length > 0) {
+                    setLoadingFriends(true);
+                    loadUsersByUid(user.friends)
+                        .then(users => {
+                            setFriendsList(users);
+                            setLoadingFriends(false);
+                        })
+                        .catch(err => {
+                            console.error("Errore nel caricare gli amici:", err);
+                            setLoadingFriends(false);
+                        });
+                } else {
+                    setFriendsList([]);
+                }
+            }, [isPrivate, user.friends]);
+
+            const handleFriendSelect = (friendId) => {
+                setSelectedFriends(prev => 
+                    prev.includes(friendId) 
+                        ? prev.filter(id => id !== friendId) 
+                        : [...prev, friendId]
+                );
+            };
+            
+            const handleGenerateIncipit = async () => {
+                setIsGenerating(true);
+                const incipitText = await generateIncipitWithAI(selectedTheme);
+                setFirstPart(incipitText);
+                setIsGenerating(false);
+            };
+
+            const handleCreateStory = async (e) => {
+                e.preventDefault();
+                if (!title.trim() || !firstPart.trim()) {
+                    setError("Titolo e inizio della storia sono obbligatori.");
+                    return;
+                }
+                if (wordCount < minWordLimit || wordCount > maxWordLimit) {
+                    setError(`Il primo contributo deve essere tra ${minWordLimit} e ${maxWordLimit} parole.`);
+                    return;
+                }
+                setLoading(true);
+                setError('');
+
+                try {
+                    const participants = isPrivate ? [user.uid, ...selectedFriends] : [user.uid];
+                    if (isPrivate && participants.length < 2) {
+                        setError("Invita almeno un amico per una storia privata.");
+                        setLoading(false);
+                        return;
+                    }
+                    
+                    const initialScore = 0; // La prima parte non riceve punti
+
+                    const newStoryData = {
+                        title,
+                        creatorId: user.uid,
+                        creatorName: user.displayName,
+                        status: 'active',
+                        isPrivate,
+                        theme: selectedTheme,
+                        minWordLimit: minWordLimit,
+                        maxWordLimit: maxWordLimit,
+                        participants: isPrivate ? [user.uid, ...selectedFriends] : [user.uid],
+                        fullText: firstPart,
+                        turnHistory: [{
+                            id: crypto.randomUUID(),
+                            userId: user.uid,
+                            text: firstPart,
+                            score: initialScore,
+                            timestamp: new Date(),
+                            upvotes: [],
+                            downvotes: [],
+                            status: 'active',
+                            bonusWords: []
+                        }],
+                        currentTurn: { userId: null, bonusWords: [], turnStartTime: serverTimestamp() },
+                        createdAt: serverTimestamp()
+                    };
+
+                    const storyRef = await addDoc(collection(db, `stories`), newStoryData);
+                    
+                    const batch = writeBatch(db);
+                    batch.update(doc(db, "users", user.uid), {
+                        monthlyScore: increment(initialScore),
+                        totalScore: increment(initialScore),
+                        contributionCount: increment(1), // Incrementa il conteggio dei contributi
+                        [`storiesData.${storyRef.id}.lastSeenTurnIndex`]: 0
+                    });
+
+                    // Notifica i partecipanti della nuova storia creata
+                    participants.filter(pId => pId !== user.uid).forEach(pId => {
+                        addDoc(collection(db, `users/${pId}/notifications`), {
+                            type: 'storyCreated',
+                            storyId: storyRef.id,
+                            storyTitle: title,
+                            message: `Sei stato invitato a una nuova storia: "${title}"!"`,
+                            senderName: user.displayName,
+                            createdAt: serverTimestamp(),
+                            isRead: false
+                        });
+                    });
+                    
+                    await batch.commit();
+
+                    const nextUserName = await passTurn(storyRef.id, newStoryData, user.uid);
+                    
+                    setLoading(false);
+                    if (nextUserName) {
+                        setTurnPassedMessage(`Storia creata! Turno passato a: ${nextUserName}`);
+                    } else {
+                        setTurnPassedMessage('Storia creata! Nessun altro giocatore disponibile.');
+                    }
+
+                    setTimeout(() => {
+                        onClose();
+                    }, 3000);
+
+                } catch (err) {
+                    console.error("Errore nella creazione della storia:", err);
+                    setError("Impossibile creare la storia. Riprova.");
+                    setLoading(false);
+                }
+            };
+
+            if (turnPassedMessage) {
+                return (
+                    <Modal onClose={() => setTurnPassedMessage(null)}>
+                        <div className="text-center">
+                            <h2 className="text-2xl font-bold text-orange-800 mb-4">Successo!</h2>
+                            <p className="text-orange-600">{turnPassedMessage}</p>
+                        </div>
+                    </Modal>
+                );
+            }
+
+            return (
+                <Modal onClose={onClose}>
+                    <h2 className="text-2xl font-bold text-orange-800 mb-4">Inizia una nuova avventura</h2>
+                    <form onSubmit={handleCreateStory} className="space-y-4">
+                        {error && <p className="bg-red-100 text-red-700 p-2 rounded-xl text-sm">{error}</p>}
+                        
+                        <div className="grid grid-cols-3 gap-4">
+                            <div className="col-span-1">
+                                <label className="block text-sm font-medium text-orange-600">Tema</label>
+                                <select
+                                    value={selectedTheme}
+                                    onChange={(e) => setSelectedTheme(e.target.value)}
+                                    className="w-full mt-1 px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+                                >
+                                    {THEMES.map(theme => (
+                                        <option key={theme} value={theme}>{theme}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-orange-600">Min Parole</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max={maxWordLimit}
+                                    value={minWordLimit}
+                                    onChange={handleMinWordChange}
+                                    className="w-full mt-1 px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+                                />
+                            </div>
+                             <div>
+                                <label className="block text-sm font-medium text-orange-600">Max Parole</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="200"
+                                    value={maxWordLimit}
+                                    onChange={handleMaxWordChange}
+                                    className="w-full mt-1 px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+                                />
+                            </div>
+                        </div>
+
+                        <input type="text" placeholder="Titolo della storia" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"/>
+                        <div className="relative">
+                            <textarea placeholder={`Scrivi l'inizio della storia...`} value={firstPart} onChange={(e) => setFirstPart(e.target.value)} rows="4" className="w-full px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"></textarea>
+                            <button type="button" onClick={handleGenerateIncipit} disabled={isGenerating} className="absolute bottom-2 right-2 bg-blue-500 text-white text-[10px] px-2 py-1 rounded-lg hover:bg-blue-600 transition-colors disabled:bg-blue-300">
+                                {isGenerating ? <Spinner /> : 'Genera Incipit AI'}
+                            </button>
+                        </div>
+                        <p className={`text-xs text-right ${(wordCount < minWordLimit || wordCount > maxWordLimit) ? 'text-red-500' : 'text-orange-500'}`}>{wordCount} su min. {minWordLimit} e max. {maxWordLimit} parole</p>
+                        
+                        <div className="flex items-center space-x-2">
+                            <input type="checkbox" id="private-game" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
+                            <label htmlFor="private-game" className="text-orange-600 text-sm">Sfida con amici (privata)</label>
+                        </div>
+                        {isPrivate && (
+                            <div className="p-3 bg-orange-100 rounded-xl border border-orange-200">
+                                <label className="block text-sm font-medium text-orange-600 mb-2">Invita i tuoi amici</label>
+                                {loadingFriends ? <Spinner /> : (
+                                    <div className="max-h-40 overflow-y-auto space-y-2">
+                                        {friendsList.length > 0 ? friendsList.map(friend => (
+                                            <div key={friend.uid} onClick={() => handleFriendSelect(friend.uid)} className={`p-2 rounded-lg flex items-center cursor-pointer ${selectedFriends.includes(friend.uid) ? 'bg-teal-200' : 'bg-white hover:bg-orange-100'} transition-colors`}>
+                                                <input type="checkbox" checked={selectedFriends.includes(friend.uid)} readOnly className="mr-3"/>
+                                                <div className="text-xl w-6 h-6 flex items-center justify-center mr-3">{getBadgeByScore(friend.totalScore).icon}</div>
+                                                <span className="ml-2 font-semibold text-orange-800 text-sm">{friend.displayName}</span>
+                                            </div>
+                                        )) : <p className="text-xs text-orange-500">Non hai ancora amici. Aggiungili dal tuo profilo!</p>}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        <button type="submit" disabled={loading} className="w-full bg-teal-500 text-white font-bold py-2 sm:py-3 rounded-xl shadow-lg hover:bg-teal-600 transition duration-300 disabled:bg-teal-300 disabled:text-white text-sm sm:text-lg">
+                            {loading ? <Spinner /> : "Crea e Passa la Storia"}
+                        </button>
+                    </form>
+                </Modal>
+            );
+        };
+
+        const ReportModal = ({ user, storyId, turn, turnIndex, onClose }) => {
+            const [problemType, setProblemType] = useState('grammatica');
+            const [description, setDescription] = useState('');
+            const [proposedText, setProposedText] = useState(turn.text);
+            const [submitting, setSubmitting] = useState(false);
+            const [error, setError] = useState('');
+            const [successMessage, setSuccessMessage] = useState('');
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!description.trim() || !proposedText.trim()) {
+                    setError('Tutti i campi sono obbligatori.');
+                    return;
+                }
+                setSubmitting(true);
+                setError('');
+
+                try {
+                    const newRevisionRequest = {
+                        storyId,
+                        turnId: turn.id,
+                        turnIndex,
+                        originalText: turn.text,
+                        proposedText,
+                        problemType,
+                        description,
+                        reporterUid: user.uid,
+                        reporterName: user.displayName,
+                        status: 'pending',
+                        createdAt: serverTimestamp(),
+                    };
+
+                    await addDoc(collection(db, 'revisionRequests'), newRevisionRequest);
+                    
+                    setSuccessMessage('Segnalazione inviata con successo! Sarà revisionata da un admin.');
+                    setTimeout(() => {
+                        onClose();
+                    }, 3000);
+
+                } catch (err) {
+                    console.error("Errore nell'invio della segnalazione:", err);
+                    setError('Impossibile inviare la segnalazione. Riprova.');
+                    setSubmitting(false);
+                }
+            };
+
+            if (successMessage) {
+                return (
+                    <Modal onClose={onClose}>
+                        <div className="text-center p-4">
+                            <h3 className="text-xl font-bold text-teal-600 mb-4">Grazie!</h3>
+                            <p className="text-slate-700 text-sm">{successMessage}</p>
+                        </div>
+                    </Modal>
+                );
+            }
+
+            return (
+                <Modal onClose={onClose}>
+                    <h2 className="text-xl font-bold text-orange-800 mb-4">Segnala un problema</h2>
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        {error && <p className="bg-red-100 text-red-700 p-2 rounded-xl text-sm">{error}</p>}
+                        
+                        <div>
+                            <label className="block text-xs font-medium text-orange-600">Testo originale</label>
+                            <p className="mt-1 p-2 bg-slate-100 rounded-md text-xs text-slate-600 whitespace-pre-wrap">{turn.text}</p>
+                        </div>
+
+                        <div>
+                            <label htmlFor="problemType" className="block text-xs font-medium text-orange-600">Tipo di problema</label>
+                            <select
+                                id="problemType"
+                                value={problemType}
+                                onChange={(e) => setProblemType(e.target.value)}
+                                className="w-full mt-1 px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+                            >
+                                <option value="grammatica">Errore Grammaticale</option>
+                                <option value="sintassi">Errore di Sintassi</option>
+                                <option value="logica">Incoerenza con la storia</option>
+                            </select>
+                        </div>
+
+                        <textarea
+                            placeholder="Descrivi il problema che hai riscontrato..."
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                            rows="3"
+                            className="w-full px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+                            required
+                        />
+                        <textarea
+                            placeholder="Proponi una versione corretta del testo..."
+                            value={proposedText}
+                            onChange={(e) => setProposedText(e.target.value)}
+                            rows="5"
+                            className="w-full px-4 py-2 bg-white rounded-lg border border-orange-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm"
+                            required
+                        />
+
+                        <button type="submit" disabled={submitting} className="w-full bg-teal-500 text-white font-bold py-2 rounded-xl shadow-lg hover:bg-teal-600 transition duration-300 disabled:bg-teal-300 text-sm">
+                            {submitting ? <Spinner /> : "Invia Segnalazione"}
+                        </button>
+                    </form>
+                </Modal>
+            );
+        };
+
+        const CommentSection = ({ storyId, turnId, turnAuthorId, user, storyTitle }) => {
+            const [comments, setComments] = useState([]);
+            const [newComment, setNewComment] = useState('');
+            const [loading, setLoading] = useState(true);
+            const [isPosting, setIsPosting] = useState(false);
+            const [error, setError] = useState('');
+            const [authors, setAuthors] = useState({});
+
+            useEffect(() => {
+                const commentsRef = collection(db, 'comments');
+                const q = query(commentsRef, where('storyId', '==', storyId), where('turnId', '==', turnId));
+                const unsub = onSnapshot(q, (snapshot) => {
+                    const commentsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setComments(commentsData.sort((a,b) => (b.createdAt?.toDate() || 0) - (a.createdAt?.toDate() || 0)));
+                    setLoading(false);
+                });
+                return () => unsub();
+            }, [storyId, turnId]);
+
+            useEffect(() => {
+                const fetchAuthors = async () => {
+                    const uids = comments.map(c => c.userId);
+                    if (uids.length > 0) {
+                        const authorList = await loadUsersByUid(uids);
+                        const authorsMap = authorList.reduce((acc, author) => {
+                            acc[author.uid] = author.displayName;
+                            return acc;
+                        }, {});
+                        setAuthors(authorsMap);
+                    }
+                };
+                if (comments.length > 0) fetchAuthors();
+            }, [comments]);
+
+            const handlePostComment = async (e) => {
+                e.preventDefault();
+                if (!newComment.trim()) return;
+
+                setIsPosting(true);
+                setError('');
+                try {
+                    const newCommentData = {
+                        storyId,
+                        turnId,
+                        userId: user.uid,
+                        userName: user.displayName,
+                        commentText: newComment,
+                        createdAt: serverTimestamp(),
+                    };
+                    await addDoc(collection(db, 'comments'), newCommentData);
+                    setNewComment('');
+
+                    // Notifica l'autore del turno del nuovo commento
+                    if (user.uid !== turnAuthorId) {
+                        await addDoc(collection(db, `users/${turnAuthorId}/notifications`), {
+                            type: 'newComment',
+                            storyId,
+                            storyTitle,
+                            message: `Qualcuno ha commentato un tuo turno nella storia "${storyTitle}".`,
+                            senderName: user.displayName,
+                            createdAt: serverTimestamp(),
+                            isRead: false
+                        });
+                    }
+
+                } catch (err) {
+                    console.error("Errore nell'invio del commento:", err);
+                    setError("Impossibile inviare il commento. Riprova.");
+                } finally {
+                    setIsPosting(false);
+                }
+            };
+            
+            const handleAdminDeleteComment = async (commentId) => {
+                try {
+                    await deleteDoc(doc(db, 'comments', commentId));
+                } catch (err) {
+                    console.error("Errore nell'eliminare il commento:", err);
+                }
+            };
+
+            return (
+                <div className="mt-4 p-3 bg-orange-50 rounded-lg">
+                    <h5 className="font-semibold text-xs text-orange-800 flex items-center">
+                        <Icon name="comment" className="w-3 h-3 mr-1" /> Commenti ({comments.length})
+                    </h5>
+                    {loading ? <Spinner /> : (
+                        <div className="mt-2 space-y-3 max-h-48 overflow-y-auto">
+                            {comments.length > 0 ? comments.map(c => (
+                                <div key={c.id} className="p-2 text-xs bg-white rounded-lg shadow-sm border border-orange-200 flex justify-between items-start">
+                                    <div>
+                                        <p className="font-semibold text-orange-800">{c.userName || 'Utente Sconosciuto'}</p>
+                                        <p className="text-slate-600 mt-1 whitespace-pre-wrap">{c.commentText}</p>
+                                    </div>
+                                    {(user.role === 'admin' || user.role === 'super-author') && (
+                                        <button onClick={() => handleAdminDeleteComment(c.id)} className="text-red-400 hover:text-red-600 ml-4 p-1">
+                                            <Icon name="trash" className="w-4 h-4" />
+                                        </button>
+                                    )}
+                                </div>
+                            )) : <p className="text-[10px] text-orange-400">Ancora nessun commento. Scrivine uno tu!</p>}
+                        </div>
+                    )}
+                    <form onSubmit={handlePostComment} className="mt-4 flex space-x-2">
+                        <textarea
+                            value={newComment}
+                            onChange={(e) => setNewComment(e.target.value)}
+                            placeholder="Aggiungi un commento..."
+                            rows="2"
+                            className="flex-grow p-2 text-xs rounded-lg border border-orange-200 focus:ring-2 focus:ring-orange-400"
+                            disabled={isPosting}
+                        ></textarea>
+                        <button type="submit" disabled={isPosting} className="bg-teal-500 text-white font-bold p-2 rounded-lg hover:bg-teal-600 transition-colors disabled:bg-teal-300">
+                            <Icon name="send" className="w-4 h-4" />
+                        </button>
+                    </form>
+                    {error && <p className="text-red-500 text-[10px] mt-2">{error}</p>}
+                </div>
+            );
+        };
+
+        const StoryView = ({ user, storyId, setView, isAdminView = false, setViewedUserUid }) => {
+            const [story, setStory] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [newPart, setNewPart] = useState('');
+            const [realtimeScore, setRealtimeScore] = useState(0);
+            const [error, setError] = useState('');
+            const [isSubmitting, setIsSubmitting] = useState(false);
+            const [timeLeft, setTimeLeft] = useState(null);
+            const [turnPassedMessage, setTurnPassedMessage] = useState(null);
+            const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+            const storyContentRef = useRef(null);
+            const [showFullStory, setShowFullStory] = useState(false);
+            const [aiCheckResult, setAiCheckResult] = useState(null);
+            const [showConfirmPublishModal, setShowConfirmPublishModal] = useState(false);
+            const [authors, setAuthors] = useState({});
+            const [reportingTurn, setReportingTurn] = useState(null);
+            const [usedBonusWords, setUsedBonusWords] = useState([]);
+            const [editingTurn, setEditingTurn] = useState(null);
+            const [isCheckingAi, setIsCheckingAi] = useState(false);
+            const [isDeletingTurn, setIsDeletingTurn] = useState(false);
+            const [isLocked, setIsLocked] = useState(false);
+            const [isAssigningTurn, setIsAssigningTurn] = useState(false);
+            const [showComments, setShowComments] = useState({});
+            const [showNewBadgeModal, setShowNewBadgeModal] = useState(null);
+            
+            const isMyTurn = story?.currentTurn?.userId === user?.uid;
+            const isRewriteTurn = isMyTurn && story?.currentTurn?.rewriteInfo !== undefined;
+            const minWordLimit = story?.minWordLimit || 1;
+            const maxWordLimit = story?.maxWordLimit || 200;
+            const wordCount = useMemo(() => newPart.trim() ? newPart.trim().split(/\s+/).filter(Boolean).length : 0, [newPart]);
+
+            const fullStoryText = useMemo(() => {
+                if (!story?.turnHistory?.length) return '';
+                return (story.turnHistory || []).map(t => t.text).join('\n\n');
+            }, [story?.turnHistory]);
+
+            const getTurnClasses = (turn) => {
+                let classes = 'p-4 rounded-xl shadow-md bg-white ';
+                if(turn.userId === user.uid) {
+                    classes += 'border-4 border-black ';
+                } else {
+                    classes += 'border-l-4 ';
+                    if(turn.revisedBy) {
+                        classes += 'border-purple-500';
+                    } else {
+                        switch (turn.status) {
+                            case 'confirmed': classes += 'border-green-500'; break;
+                            case 'rejected':  classes += 'border-red-500'; break;
+                            default:          classes += 'border-transparent'; break;
+                        }
+                    }
+                }
+                return classes;
+            };
+            
+            useEffect(() => {
+                if (!story || !story.currentTurn) return;
+                setRealtimeScore(calculateScore(newPart, story.currentTurn.bonusWords || []));
+                
+                const currentWords = newPart.toLowerCase().match(/\b\w+\b/g) || [];
+                if (!currentWords) {
+                    setUsedBonusWords([]);
+                    return;
+                }
+                const normalizedCurrentWords = currentWords.map(normalizeWord);
+                const bonusWordsForTurn = story.currentTurn.bonusWords || [];
+                
+                const foundWords = bonusWordsForTurn.filter(bw => 
+                    bw.variations.some(variation => normalizedCurrentWords.includes(variation))
+                );
+                setUsedBonusWords(foundWords.map(bw => bw.displayWord));
+
+            }, [newPart, story?.currentTurn?.bonusWords]);
+
+
+            useEffect(() => {
+                if (!story || story.currentTurn.userId !== user?.uid || !story.currentTurn.turnStartTime) {
+                    setTimeLeft(null);
+                    return;
+                }
+                const ts = story.currentTurn.turnStartTime;
+                if (ts && typeof ts.toDate === 'function') {
+                    const turnStartTime = ts.toDate();
+                    const deadline = new Date(turnStartTime.getTime() + 12 * 60 * 60 * 1000);
+                    const interval = setInterval(() => {
+                        const remaining = deadline - new Date();
+                        if (remaining <= 0) {
+                            clearInterval(interval);
+                            setTimeLeft("00:00:00");
+                            // Rimosso la chiamata auto-skip qui per prevenire problemi
+                            return;
+                        }
+                        const hours = Math.floor((remaining / (1000 * 60 * 60)) % 24).toString().padStart(2, '0');
+                        const minutes = Math.floor((remaining / 1000 / 60) % 60).toString().padStart(2, '0');
+                        const seconds = Math.floor((remaining / 1000) % 60).toString().padStart(2, '0');
+                        setTimeLeft(`${hours}:${minutes}:${seconds}`);
+                    }, 1000);
+                    return () => clearInterval(interval);
+                } else {
+                    setTimeLeft(null);
+                }
+            }, [story, user?.uid]);
+
+            useEffect(() => {
+                if (!isAssigningTurn) return;
+                if (story?.currentTurn?.userId && story.currentTurn.userId !== user.uid) {
+                    setIsAssigningTurn(false);
+                }
+            }, [isAssigningTurn, story?.currentTurn?.userId, user.uid]);
+            
+            useEffect(() => {
+                if (story?.currentTurn?.rewriteInfo?.turnIndex !== undefined) {
+                    const rejectedTurn = (story.turnHistory || [])[story.currentTurn.rewriteInfo.turnIndex];
+                    if (rejectedTurn) {
+                        setNewPart(rejectedTurn.text);
+                    }
+                }
+            }, [story]);
+            
+            useEffect(() => {
+                const fetchAuthors = async () => {
+                    if (story?.participants?.length > 0) {
+                        const authorList = await loadUsersByUid(story.participants);
+                        const authorsMap = authorList.reduce((acc, author) => {
+                            acc[author.uid] = {
+                                displayName: author.displayName,
+                                totalScore: author.totalScore,
+                                activeBadgeId: getBadgeByScore(author.totalScore).id
+                            };
+                            return acc;
+                        }, {});
+                        setAuthors(authorsMap);
+                    }
+                };
+                if(story) fetchAuthors();
+            }, [story?.participants]);
+
+
+            useEffect(() => {
+                setLoading(true);
+                const storyDocRef = doc(db, `stories`, storyId);
+                const unsubscribe = onSnapshot(storyDocRef, (storySnapshot) => {
+                    if (storySnapshot.exists()) {
+                        const newStory = { id: storySnapshot.id, ...storySnapshot.data() };
+                        setStory(newStory);
+                        
+                        const userDocRef = doc(db, "users", user.uid);
+                        const lastSeenIndex = (newStory.turnHistory?.length ?? 1) - 1;
+                        if ((user.storiesData?.[storyId]?.lastSeenTurnIndex ?? -1) < lastSeenIndex) {
+                            updateDoc(userDocRef, {
+                                [`storiesData.${storyId}.lastSeenTurnIndex`]: lastSeenIndex
+                            }).catch(err => console.error("Errore nell'aggiornare l'indice dell'ultimo turno visto:", err));
+                        }
+                    } else {
+                        setError("Storia non trovata.");
+                    }
+                    setLoading(false);
+                }, (error) => {
+                    console.error("Errore nel caricare la storia:", error);
+                    setError("Impossibile caricare la storia.");
+                    setLoading(false);
+                });
+                return () => unsubscribe();
+            }, [storyId, user?.uid]);
+
+            const handleVote = async (turnIndex, voteType) => {
+                const storyDocRef = doc(db, `stories`, storyId);
+                const turnToUpdate = (story.turnHistory || [])[turnIndex];
+                if (!turnToUpdate || turnToUpdate.userId === user.uid) return;
+
+                const hasUpvoted = (turnToUpdate.upvotes || []).includes(user.uid);
+                const hasDownvoted = (turnToUpdate.downvotes || []).includes(user.uid);
+
+                let newTurnHistory = [...(story.turnHistory || [])];
+                let upvotes = [...(turnToUpdate.upvotes || [])];
+                let downvotes = [...(turnToUpdate.downvotes || [])];
+
+                if (voteType === 'upvote') {
+                    if (hasUpvoted) {
+                        upvotes = upvotes.filter(uid => uid !== user.uid);
+                    } else {
+                        upvotes.push(user.uid);
+                        if (hasDownvoted) downvotes = downvotes.filter(uid => uid !== user.uid);
+                    }
+                } else {
+                    if (hasDownvoted) {
+                        downvotes = downvotes.filter(uid => uid !== user.uid);
+                    } else {
+                        downvotes.push(user.uid);
+                        if (hasUpvoted) upvotes = upvotes.filter(uid => uid !== user.uid);
+                    }
+                }
+                
+                newTurnHistory[turnIndex].upvotes = upvotes;
+                newTurnHistory[turnIndex].downvotes = downvotes;
+
+                if (upvotes.length >= VOTE_THRESHOLD) {
+                    newTurnHistory[turnIndex].status = 'confirmed';
+                    const turnAuthorId = newTurnHistory[turnIndex].userId;
+                    const turnAuthorRef = doc(db, 'users', turnAuthorId);
+                    await updateDoc(turnAuthorRef, {
+                        monthlyScore: increment(UPVOTE_BONUS),
+                        totalScore: increment(UPVOTE_BONUS)
+                    });
+                    await addDoc(collection(db, `users/${turnAuthorId}/notifications`), {
+                        type: 'upvoteBonus',
+                        storyId,
+                        storyTitle: story.title,
+                        message: `Il tuo turno ha raggiunto la soglia di voti positivi e hai guadagnato un bonus di ${UPVOTE_BONUS} punti!`,
+                        createdAt: serverTimestamp(),
+                        isRead: false
+                    });
+                } else if (downvotes.length >= VOTE_THRESHOLD) {
+                    newTurnHistory[turnIndex].status = 'rejected';
+                } else {
+                    newTurnHistory[turnIndex].status = 'active';
+                }
+
+                await updateDoc(storyDocRef, { turnHistory: newTurnHistory });
+            };
+            
+            const handleTurnAction = async (isSkip = false) => {
+                if (isSubmitting) return;
+                setIsSubmitting(true);
+                setError('');
+            
+                if (!isSkip && (wordCount < minWordLimit || wordCount > maxWordLimit)) {
+                    setError(`Il tuo contributo deve essere tra ${minWordLimit} e ${maxWordLimit} parole.`);
+                    setIsSubmitting(false);
+                    return;
+                }
+            
+                try {
+                    if (!isSkip) {
+                        setIsCheckingAi(true);
+                        const fullText = (story.turnHistory || []).map(t => t.text).join(" ");
+                        const checkResult = await checkTextCoerenza(fullText, newPart);
+                        setIsCheckingAi(false);
+            
+                        if (checkResult.score >= 5) {
+                            setAiCheckResult(checkResult);
+                            setShowConfirmPublishModal(true);
+                            setIsSubmitting(false);
+                            return;
+                        }
+                    }
+            
+                    setIsLocked(true);
+                    setIsAssigningTurn(true);
+                    await saveTurn(isSkip);
+            
+                } catch (err) {
+                    console.error("Errore durante il controllo o l'invio:", err);
+                    setError("Impossibile completare l'azione. Riprova.");
+                    setIsSubmitting(false);
+                    setIsLocked(false);
+                    setIsAssigningTurn(false);
+                }
+            };
+
+            const saveTurn = async (isSkip) => {
+                try {
+                    const storyDocRef = doc(db, `stories`, storyId);
+                    const isRewrite = story.currentTurn.rewriteInfo?.turnIndex !== undefined;
+                    const snap = await getDoc(storyDocRef);
+                    const curr = snap.data();
+                    let nextUserName;
+                    
+                    const oldTotalScore = (await getDoc(doc(db, 'users', user.uid))).data()?.totalScore || 0;
+                    const newTotalScore = oldTotalScore + realtimeScore;
+                    const oldBadge = getBadgeByScore(oldTotalScore);
+                    const newBadge = getBadgeByScore(newTotalScore);
+                    if (newBadge.id !== oldBadge.id) {
+                            setShowNewBadgeModal(newBadge);
+                    }
+            
+                    if (!isSkip) {
+                        const batch = writeBatch(db);
+            
+                        if (isRewrite) {
+                            const rewriteIndex = story.currentTurn.rewriteInfo.turnIndex;
+                            const newHistory = [...(curr.turnHistory || [])];
+                            newHistory[rewriteIndex] = {
+                                ...newHistory[rewriteIndex],
+                                text: newPart,
+                                score: realtimeScore,
+                                status: 'active',
+                                upvotes: [],
+                                downvotes: [],
+                                correctorId: user.uid,
+                                correctedAt: new Date(),
+                                bonusWords: curr.currentTurn.bonusWords || []
+                            };
+                            batch.update(storyDocRef, { turnHistory: newHistory });
+                        } else {
+                            const newTurn = {
+                                id: crypto.randomUUID(),
+                                userId: user.uid,
+                                text: newPart,
+                                score: realtimeScore,
+                                timestamp: new Date(),
+                                upvotes: [],
+                                downvotes: [],
+                                status: 'active',
+                                bonusWords: curr.currentTurn.bonusWords || []
+                            };
+                            const newHistory = [...(curr.turnHistory || []), newTurn];
+                            const newFullText = newHistory.map(t => t.text).join('\n\n');
+                            batch.update(storyDocRef, {
+                                fullText: newFullText,
+                                turnHistory: newHistory,
+                            });
+                        }
+            
+                        batch.update(doc(db, `users`, user.uid), {
+                            monthlyScore: increment(realtimeScore),
+                            totalScore: increment(realtimeScore),
+                            contributionCount: increment(1) // Incrementa il conteggio dei contributi
+                        });
+                        batch.update(storyDocRef, { participants: arrayUnion(user.uid) });
+
+                        await batch.commit();
+                    }
+
+                    const updatedStoryDoc = await getDoc(storyDocRef);
+                    nextUserName = await passTurn(storyId, updatedStoryDoc.data(), user.uid);
+            
+                    if (isSkip) {
+                        setTurnPassedMessage(`⏩ Hai passato il turno a: ${nextUserName || 'Nessuno'}`);
+                    } else {
+                        setTurnPassedMessage(`Hai contribuito a continuare la storia! ✍🏻 Ora tocca a: ${nextUserName || 'Nessuno'}`);
+                    }
+                    
+                    setNewPart('');
+                    
+                    setTimeout(() => {
+                        setView('dashboard');
+                        setTurnPassedMessage(null);
+                    }, 3000);
+            
+                } catch (err) {
+                    console.error("Errore nell'invio del turno:", err);
+                    setError("Impossibile inviare il tuo contributo. Riprova.");
+                    setIsLocked(false);
+                } finally {
+                    setIsSubmitting(false);
+                    setShowConfirmPublishModal(false);
+                }
+            };
+            
+            const handlePublishAnyway = () => {
+                if (isSubmitting) return;
+                setIsSubmitting(true);
+                setShowConfirmPublishModal(false);
+                saveTurn(false);
+            };
+
+            const handleAdminEdit = (turnIndex) => {
+                const turnToEdit = story.turnHistory[turnIndex];
+                setNewPart(turnToEdit.text);
+                setEditingTurn({ turn: turnToEdit, index: turnIndex });
+            };
+
+            const handleAdminUpdate = async () => {
+                if (!newPart.trim()) return;
+
+                setIsSubmitting(true);
+                try {
+                    const storyDocRef = doc(db, 'stories', storyId);
+                    const newHistory = [...story.turnHistory];
+                    newHistory[editingTurn.index].text = newPart;
+                    newHistory[editingTurn.index].revisedBy = user.displayName;
+                    newHistory[editingTurn.index].status = 'active';
+
+                    const newFullText = newHistory.map(t => t.text).join('\n\n');
+
+                    await updateDoc(storyDocRef, {
+                        turnHistory: newHistory,
+                        fullText: newFullText
+                    });
+                    setEditingTurn(null);
+                    setNewPart('');
+                } catch (err) {
+                    console.error("Errore aggiornamento turno admin:", err);
+                    setError("Impossibile aggiornare il turno.");
+                } finally {
+                    setIsSubmitting(false);
+                }
+            };
+
+            const handleAdminDelete = async (turnIndex) => {
+                setIsDeletingTurn(true);
+                try {
+                    const storyDocRef = doc(db, 'stories', storyId);
+                    const newHistory = story.turnHistory.filter((_, i) => i !== turnIndex);
+                    const newFullText = newHistory.map(t => t.text).join('\n\n');
+                    await updateDoc(storyDocRef, {
+                        turnHistory: newHistory,
+                        fullText: newFullText
+                    });
+                } catch (err) {
+                    console.error("Errore eliminazione turno admin:", err);
+                    setError("Impossibile eliminare il turno.");
+                } finally {
+                    setIsDeletingTurn(false);
+                }
+            };
+
+            const handleAdminCloseEdit = () => {
+                setEditingTurn(null);
+                setNewPart('');
+                setError('');
+            }
+            
+            const handleDeleteStory = async () => {
+                try {
+                    const storyDocRef = doc(db, 'stories', storyId);
+                    await deleteDoc(storyDocRef);
+                    setView('dashboard');
+                } catch (err) {
+                    console.error("Errore eliminazione storia:", err);
+                    setError("Impossibile eliminare la storia.");
+                }
+            };
+
+            const handleDownloadPdf = () => {
+                const { jsPDF } = window.jspdf;
+                const input = storyContentRef.current;
+                if (!input) {
+                    console.error("Elemento per il PDF non trovato.");
+                    return;
+                }
+                
+                const doc = new jsPDF();
+                const margin = 10;
+                let y = margin;
+                const pageHeight = doc.internal.pageSize.height;
+                const text = fullStoryText;
+
+                doc.setFont('helvetica');
+                doc.setFontSize(12);
+                doc.setTextColor(51, 51, 51); // Dark gray
+                
+                const splitText = doc.splitTextToSize(text, 190);
+                
+                doc.text(story.title, margin, y);
+                y += 15;
+                doc.setFontSize(10);
+                doc.text(`Iniziata da: ${story.creatorName}`, margin, y);
+                y += 10;
+                doc.text(`Tema: ${story.theme}`, margin, y);
+                y += 15;
+
+                doc.setFontSize(12);
+
+                splitText.forEach(line => {
+                    if (y + 10 > pageHeight) {
+                        doc.addPage();
+                        y = margin;
+                    }
+                    doc.text(line, margin, y);
+                    y += 7;
+                });
+                
+                doc.save(`${story.title || 'storia'}.pdf`);
+            };
+
+            const handleToggleComments = (turnId) => {
+                setShowComments(prev => ({ ...prev, [turnId]: !prev[turnId] }));
+            };
+
+            return (
+                <div className="flex flex-col min-h-screen bg-orange-50 text-slate-800 font-inter">
+                    <header className="bg-white shadow-lg p-3 sm:p-4 flex items-center justify-between sticky top-0 z-10 border-b-2 border-orange-100">
+                        <div className="flex-grow">
+                            <button onClick={() => isAdminView ? setView('adminPanel') : setView('dashboard')} className="text-teal-600 hover:underline mr-2 text-xs sm:text-base">&larr; {isAdminView ? 'Pannello Admin' : 'Dashboard'}</button>
+                            <div className="mt-1 flex flex-col sm:flex-row items-start sm:items-center flex-wrap gap-x-2">
+                                <h1 className="text-sm sm:text-lg font-bold text-orange-800">{story?.title}</h1>
+                                <p className="text-[10px] text-slate-500">Iniziata da {story?.creatorName}</p>
+                                {story?.theme && <span className="font-semibold text-purple-600 bg-purple-100 px-1 py-0.5 rounded-full text-[10px]">Tema: {story.theme}</span>}
+                                <span className="font-semibold text-purple-600 bg-purple-100 px-1 py-0.5 rounded-full text-[10px]">Regole: Min {minWordLimit}, Max {maxWordLimit} parole</span>
+                            </div>
+                        </div>
+                        <div className="flex items-center space-x-1 sm:space-x-2">
+                            {isMyTurn && timeLeft && (
+                                <div className="flex items-center bg-rose-100 text-rose-700 text-xs font-bold px-2 py-1 rounded-full">
+                                    <Icon name="clock" className="w-3 h-3 sm:w-4 sm:h-4 mr-1" />
+                                    <span>{timeLeft}</span>
+                                </div>
+                            )}
+                            <button onClick={handleDownloadPdf} className="bg-blue-500 text-white font-bold p-2 rounded-lg shadow-md hover:bg-blue-600 transition-colors flex items-center" title="Scarica PDF">
+                                <Icon name="download" className="w-4 h-4" />
+                            </button>
+                             <button onClick={() => setShowFullStory(!showFullStory)} className="bg-green-500 text-white font-bold py-2 px-4 rounded-lg shadow-md hover:bg-green-600 transition-colors flex items-center text-xs" title={showFullStory ? "Visualizza Turni" : "Leggi Storia Completa"}>
+                                 <span className="mr-1">📖</span>
+                                 <span>{showFullStory ? "Turni" : "Storia Completa"}</span>
+                             </button>
+                             {user?.uid === story?.creatorId || isAdminView && (
+                                <button onClick={() => setShowDeleteConfirm(true)} className="bg-red-500 text-white font-bold p-2 rounded-lg shadow-md hover:bg-red-600 transition-colors flex items-center" title="Elimina Storia">
+                                    <Icon name="trash" className="w-4 h-4" />
+                                </button>
+                            )}
+                        </div>
+                    </header>
+
+                    {loading ? (
+                        <div className="flex justify-center items-center h-screen"><Spinner /></div>
+                    ) : error ? (
+                        <div className="p-4 text-red-500 text-center">{error}</div>
+                    ) : !story ? (
+                        <div className="p-4 text-center text-orange-500">Caricamento storia...</div>
+                    ) : (
+                        <main className="flex-grow overflow-y-auto p-4 md:p-8">
+                            <div ref={storyContentRef} className="max-w-4xl mx-auto space-y-4">
+                                {showFullStory ? (
+                                    <p className="whitespace-pre-wrap text-sm text-orange-800">{fullStoryText}</p>
+                                ) : (
+                                    (story.turnHistory || []).map((turn, index) => {
+                                        const hasUpvoted = (turn.upvotes || []).includes(user.uid);
+                                        const hasDownvoted = (turn.downvotes || []).includes(user.uid);
+                                        const canVote = turn.userId !== user.uid && turn.status !== 'confirmed';
+                                        const canReport = turn.userId !== user.uid;
+                                        const authorInfo = authors[turn.userId];
+                                        const authorActiveBadge = authorInfo && authorInfo.totalScore ? getBadgeByScore(authorInfo.totalScore) : null;
+                                        const authorName = authorInfo ? authorInfo.displayName : 'Utente Sconosciuto';
+                                        const showThisComments = showComments[turn.id];
+
+                                        return (
+                                            <div key={turn.id} className={getTurnClasses(turn)}>
+                                                <div className="flex flex-col sm:flex-row justify-between items-start mb-2">
+                                                    <div className="w-full">
+                                                        <span className="font-bold text-slate-800 text-xs sm:text-sm mr-2">#{index + 1}</span>
+                                                        <p className={`whitespace-pre-wrap text-sm text-orange-800 ${turn.status === 'rejected' ? 'text-red-500 line-through' : ''}`} dangerouslySetInnerHTML={{ __html: highlightWithSafeHtml(turn.text, turn.bonusWords || []) }}></p>
+                                                    </div>
+                                                     
+                                                    <div className="info-box flex-shrink-0 flex flex-col items-center space-y-1 sm:ml-4 p-1 bg-slate-100 rounded-lg border border-slate-200 w-full sm:w-40 text-center mt-2 sm:mt-0">
+                                                        <div className="w-full text-center bg-white p-1 rounded-lg border border-slate-200">
+                                                            <button onClick={() => { if(turn.userId) { setViewedUserUid(turn.userId); setView('publicProfile'); }}} className="text-orange-500 hover:text-orange-700 transition-colors font-semibold text-xs">
+                                                                {authorName}
+                                                            </button>
+                                                            {authorActiveBadge && <p className="text-[10px] text-orange-400">{authorActiveBadge.name}</p>}
+                                                        </div>
+                                                        <div className="bg-white p-1 rounded-lg border border-slate-200 text-center w-full">
+                                                            <span className="text-xs text-orange-500 font-semibold">Punti: {turn.score}</span>
+                                                        </div>
+                                                        
+                                                        <div className="flex items-center justify-center space-x-1 w-full p-1 bg-white rounded-lg border border-slate-200">
+                                                            <button onClick={() => handleVote(index, 'upvote')} disabled={!canVote} className={`p-1 rounded-full transition-colors ${hasUpvoted ? 'text-green-500' : 'text-orange-400 hover:text-green-500'}`}>
+                                                                <Icon name="thumbUp" className="w-4 h-4" />
+                                                            </button>
+                                                            <span className="text-xs text-orange-500">{(turn.upvotes || []).length}</span>
+                                                            <button onClick={() => handleVote(index, 'downvote')} disabled={!canVote} className={`p-1 rounded-full transition-colors ${hasDownvoted ? 'text-red-500' : 'text-orange-400 hover:text-red-500'}`}>
+                                                                <Icon name="thumbDown" className="w-4 h-4" />
+                                                            </button>
+                                                            <span className="text-xs text-orange-500">{(turn.downvotes || []).length}</span>
+                                                        </div>
+                                                        
+                                                        <div className="flex items-center space-x-1 w-full p-1 bg-white rounded-lg border border-slate-200 justify-center">
+                                                            <button onClick={() => handleToggleComments(turn.id)} className="text-xs text-slate-500 hover:text-slate-700 flex items-center space-x-1">
+                                                                <Icon name="comment" className="w-3 h-3" />
+                                                                <span>{showThisComments ? 'Nascondi' : 'Vedi'}</span>
+                                                            </button>
+                                                            {canReport && (
+                                                                <button onClick={() => setReportingTurn({ turn, index })} className="text-[10px] text-slate-500 hover:text-slate-700 flex items-center space-x-1">
+                                                                    <span className="mr-1">🚩</span>
+                                                                    <span>Segnala</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                        
+                                                        {isAdminView && (
+                                                            <div className="flex space-x-2 mt-2">
+                                                                <button onClick={() => handleAdminEdit(index)} className="p-1 rounded-full text-slate-500 hover:text-blue-500" title="Modifica Turno">
+                                                                    <Icon name="edit" className="w-4 h-4" />
+                                                                </button>
+                                                                <button onClick={() => handleAdminDelete(index)} className="p-1 rounded-full text-slate-500 hover:text-red-500" title="Elimina Turno">
+                                                                    {isDeletingTurn ? <Spinner /> : <Icon name="trash" className="w-4 h-4" />}
+                                                                </button>
+                                                            </div>
+                                                        )}
+
+                                                    </div>
+                                                </div>
+                                                {showThisComments && <CommentSection storyId={storyId} turnId={turn.id} turnAuthorId={turn.userId} user={user} storyTitle={story.title} />}
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+    
+                            {isMyTurn && !isLocked ? (
+                                <div className="mt-8 max-w-4xl mx-auto">
+                                    <div className="bg-white border border-teal-200 p-4 rounded-lg shadow-lg">
+                                        <div className="flex justify-between items-center mb-4">
+                                            <h3 className="text-base font-bold text-teal-800">{isRewriteTurn ? 'Correggi il contributo' : 'È il tuo turno!'}</h3>
+                                        </div>
+                                        {story?.currentTurn?.bonusWords?.length > 0 && !isRewriteTurn && (
+                                            <div className="my-3">
+                                                <p className="font-semibold text-blue-700 text-sm">🌟 Parole BONUS:</p>
+                                                <div className="flex flex-wrap gap-1 mt-2">
+                                                    {story?.currentTurn?.bonusWords.map(word => (
+                                                        <span key={word.displayWord} className={`font-mono px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors ${usedBonusWords.includes(word.displayWord) ? 'bg-green-200 text-green-800' : 'bg-orange-200 text-orange-800'}`}>{word.displayWord} +{word.points}pnt</span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                        {isRewriteTurn && <p className="text-xs text-amber-700 bg-amber-100 p-2 rounded-md my-2">Il contributo precedente è stato rifiutato. Per favore, modificalo per migliorare la storia.</p>}
+                                        <textarea 
+                                            placeholder="Continua la storia..." 
+                                            value={newPart} 
+                                            onChange={(e) => setNewPart(e.target.value)} 
+                                            rows="6" 
+                                            disabled={isSubmitting}
+                                            className="w-full mt-2 p-3 text-sm border rounded-lg shadow-sm focus:ring-2 focus:ring-teal-400 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"></textarea>
+                                        <div className="flex flex-col sm:flex-row justify-between items-center mt-2 text-xs">
+                                            <div className="font-semibold text-blue-600 mb-2 sm:mb-0">
+                                                <span className={`${(wordCount < minWordLimit || wordCount > maxWordLimit) ? 'text-red-500' : ''}`}>{wordCount} su min. {minWordLimit} e max. {maxWordLimit} parole</span>
+                                                <span className="ml-2 sm:ml-4 text-teal-500">Punteggio: {realtimeScore}</span>
+                                            </div>
+                                            <div className="flex items-center space-x-2">
+                                                <button onClick={() => handleTurnAction(true)} disabled={isSubmitting || isLocked} className="bg-slate-500 text-white font-bold py-2 px-3 rounded-lg shadow-md hover:bg-slate-600 disabled:bg-slate-300 flex items-center">
+                                                    {isSubmitting ? <Spinner/> : <>Passa <Icon name="skip" className="w-4 h-4 ml-1" /></>}
+                                                </button>
+                                                <button onClick={() => handleTurnAction(false)} disabled={isSubmitting || isLocked || wordCount < minWordLimit || wordCount > maxWordLimit} className="bg-green-500 text-white font-bold py-2 px-3 rounded-lg shadow-md hover:bg-green-600 disabled:bg-gray-400 flex items-center">
+                                                    {isSubmitting ? <Spinner /> : <>{isRewriteTurn ? 'Correggi' : 'Invia'} <Icon name="send" className="w-4 h-4 ml-1" /></>}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        {error && <p className="text-red-500 text-xs mt-2">{error}</p>}
+                                    </div>
+                                </div>
+                            ) : isAssigningTurn ? (
+                                <div className="mt-8 max-w-4xl mx-auto text-center p-4 bg-orange-100 rounded-lg">
+                                    <p className="font-semibold text-sm text-orange-700">Sto assegnando il turno a un altro scrittore...</p>
+                                </div>
+                            ) : (
+                                <div className="mt-8 max-w-4xl mx-auto text-center p-4 bg-orange-100 rounded-lg">
+                                    <p className="font-semibold text-sm text-orange-700">
+                                        In attesa che il prossimo utente ({story?.currentTurn?.userId ? authors[story.currentTurn.userId]?.displayName : 'Sconosciuto'}) continui la storia.
+                                    </p>
+                                </div>
+                            )}
+                            {story?.status === 'completed' && (
+                                 <div className="mt-8 max-w-4xl mx-auto text-center p-4 bg-green-100 rounded-lg">
+                                     <p className="font-bold text-base sm:text-2xl text-green-700">La storia è conclusa! 🎉</p>
+                                 </div>
+                            )}
+                        </main>
+                    )}
+                    {editingTurn && (
+                        <Modal onClose={handleAdminCloseEdit}>
+                            <h2 className="text-xl font-bold text-orange-800 mb-4">Modifica Turno</h2>
+                            <textarea
+                                value={newPart}
+                                onChange={(e) => setNewPart(e.target.value)}
+                                rows="6"
+                                className="w-full mt-2 p-3 text-sm border rounded-lg shadow-sm focus:ring-2 focus:ring-teal-400"
+                            />
+                            {error && <p className="text-red-500 text-xs mt-2">{error}</p>}
+                            <div className="flex justify-end space-x-2 mt-4">
+                                <button onClick={handleAdminCloseEdit} className="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors text-sm">
+                                    Annulla
+                                </button>
+                                <button onClick={handleAdminUpdate} disabled={isSubmitting} className="bg-blue-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-600 disabled:bg-blue-300 transition-colors text-sm">
+                                    {isSubmitting ? <Spinner /> : "Salva Modifica"}
+                                </button>
+                            </div>
+                        </Modal>
+                    )}
+                    {reportingTurn && (
+                        <ReportModal
+                            user={user}
+                            storyId={storyId}
+                            turn={reportingTurn.turn}
+                            turnIndex={reportingTurn.index}
+                            onClose={() => setReportingTurn(null)}
+                        />
+                    )}
+                    {showDeleteConfirm && (
+                        <ConfirmationModal
+                            message="Sei sicuro di voler eliminare questa storia? L'azione è irreversibile."
+                            onConfirm={handleDeleteStory}
+                            onCancel={() => setShowDeleteConfirm(false)}
+                            confirmText="Elimina Storia"
+                        />
+                    )}
+                    {isCheckingAi && (
+                        <Modal onClose={() => setIsCheckingAi(false)}>
+                            <div className="text-center p-4">
+                                <h3 className="text-lg font-bold mb-4 text-slate-800">Sto controllando il tuo testo...</h3>
+                                <Spinner />
+                            </div>
+                        </Modal>
+                    )}
+                    {showConfirmPublishModal && (
+                        <Modal onClose={() => {
+                            setShowConfirmPublishModal(false);
+                            setIsSubmitting(false);
+                        }}>
+                            <h3 className="text-lg font-bold mb-4 text-orange-800">Attenzione!</h3>
+                            <p className="mb-4 text-blue-600 text-sm">
+                                Il tuo contributo potrebbe non essere coerente con la storia.
+                                <br/><span className="italic text-xs text-blue-500">Motivazione: {aiCheckResult?.reason}</span>
+                            </p>
+                            <p className="mb-6 text-blue-600 text-sm">Se decidi di pubblicarlo comunque e riceve troppi voti negativi, il tuo account potrebbe essere disabilitato. Vuoi procedere?</p>
+                            <div className="flex justify-end space-x-4">
+                                <button onClick={() => {
+                                    setShowConfirmPublishModal(false);
+                                    setIsSubmitting(false); // Resetta lo stato di invio al momento dell'annullamento
+                                }} className="bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 transition-colors text-sm" disabled={isSubmitting}>
+                                    Annulla
+                                </button>
+                                <button onClick={handlePublishAnyway} disabled={isSubmitting} className="bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors disabled:bg-red-300 disabled:cursor-not-allowed text-sm">
+                                    {isSubmitting ? <Spinner /> : "Pubblica Comunque"}
+                                </button>
+                            </div>
+                        </Modal>
+                    )}
+                    {turnPassedMessage && (
+                        <Modal onClose={() => setTurnPassedMessage(null)}>
+                            <div className="text-center p-4">
+                                <h3 className="text-lg font-bold mb-4 text-slate-800">Turno passato!</h3>
+                                <p className="mb-6 text-slate-600">{turnPassedMessage}</p>
+                            </div>
+                        </Modal>
+                    )}
+                    {showNewBadgeModal && (
+                        <NewBadgeModal
+                            newBadge={showNewBadgeModal}
+                            onClose={() => {
+                                setShowNewBadgeModal(null);
+                            }}
+                        />
+                    )}
+                </div>
+            );
+        };
+        
+        const PublicProfileView = ({ user, setView, userId, setViewedUserUid }) => {
+            const [profileData, setProfileData] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState('');
+
+            useEffect(() => {
+                setLoading(true);
+                const userDocRef = doc(db, 'users', userId);
+                const unsub = onSnapshot(userDocRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        setProfileData({ uid: docSnap.id, ...docSnap.data() });
+                    } else {
+                        setError('Utente non trovato.');
+                    }
+                    setLoading(false);
+                }, (err) => {
+                    console.error("Errore nel caricare il profilo utente:", err);
+                    setError('Impossibile caricare il profilo utente.');
+                    setLoading(false);
+                });
+
+                return () => unsub();
+            }, [userId]);
+
+            if (loading) return <div className="flex justify-center items-center h-screen"><Spinner /></div>;
+            if (error) return <div className="p-4 text-red-500 text-center">{error}</div>;
+            if (!profileData) return null;
+
+            const userBadge = getBadgeByScore(profileData.totalScore);
+            const activeBadge = userBadge;
+            const unlockedAvatars = AVATAR_LEVELS.filter(a => profileData.totalScore >= a.scoreThreshold);
+            
+            const handleAddFriend = async () => {
+                if((user.friends || []).includes(profileData.uid)) {
+                    // Already friends
+                    return;
+                }
+                if((user.friendRequestsSent || []).includes(profileData.uid)) {
+                    // Request already sent
+                    return;
+                }
+                
+                try {
+                    const batch = writeBatch(db);
+                    batch.update(doc(db, 'users', user.uid), { friendRequestsSent: arrayUnion(profileData.uid) });
+                    batch.update(doc(db, 'users', profileData.uid), { friendRequestsReceived: arrayUnion(user.uid) });
+                    await batch.commit();
+                } catch(err) {
+                    console.error("Errore nell'invio della richiesta di amicizia:", err);
+                }
+            };
+            
+            const isFriend = (user.friends || []).includes(profileData.uid);
+            const isRequestSent = (user.friendRequestsSent || []).includes(profileData.uid);
+            const isMe = user.uid === profileData.uid;
+
+            return (
+                <div className="p-4 md:p-8 bg-blue-50 text-slate-800 font-inter min-h-screen">
+                    <header className="bg-white shadow-lg p-3 flex items-center justify-between sticky top-0 z-20 border-b-2 border-orange-100">
+                        <button onClick={() => setView('dashboard')} className="text-teal-600 hover:underline mr-2 text-xs sm:text-base">← Dashboard</button>
+                        <h1 className="text-base sm:text-xl font-bold text-orange-800 ml-2">Profilo di {profileData.displayName}</h1>
+                        <div className="flex items-center space-x-2 sm:space-x-4">
+                             <button onClick={() => setView('leaderboard')} className="p-1 sm:p-2 rounded-full hover:bg-orange-100 transition-colors duration-200">
+                                <span role="img" aria-label="trophy" className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center text-sm sm:text-xl">🏆</span>
+                            </button>
+                            <button onClick={() => {sessionStorage.removeItem('currentUser'); window.location.reload();}} className="p-1 sm:p-2 rounded-full hover:bg-orange-100 transition-colors duration-200">
+                                <Icon name="logout" className="w-5 h-5 sm:w-6 sm:h-6 text-rose-500" />
+                            </button>
+                        </div>
+                    </header>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div className="md:col-span-1 space-y-6">
+                            <div className="bg-white p-6 rounded-2xl shadow-lg text-center border border-orange-200">
+                                <div className="relative inline-block text-4xl mb-4">
+                                     <div className="relative inline-block">
+                                        <div className="relative">
+                                            <div className="w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center text-5xl sm:text-6xl text-orange-600 mx-auto rounded-full p-2 border border-orange-300">
+                                                {activeBadge ? activeBadge.icon : '?'}
+                                            </div>
+                                            {profileData.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 w-6 h-6 sm:w-8 sm:h-8 text-yellow-500" />}
+                                        </div>
+                                    </div>
+                                </div>
+                                <h2 className="text-xl sm:text-2xl font-bold text-orange-800 mt-4">{profileData.displayName}</h2>
+                                {activeBadge && <p className="text-xs sm:text-sm font-semibold text-orange-600">{activeBadge.name}</p>}
+                                <p className="text-xs sm:text-sm text-orange-500">ID: <strong className="select-all">{profileData.uid}</strong></p>
+                                {!isMe && (
+                                    <button onClick={handleAddFriend} disabled={isFriend || isRequestSent} className="mt-4 w-full bg-teal-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-teal-600 transition-colors text-sm disabled:bg-slate-300">
+                                        {isFriend ? 'Amico' : (isRequestSent ? 'Richiesta Inviata' : 'Aggiungi Amico')}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="bg-white p-6 rounded-2xl shadow-lg border border-orange-200">
+                                <h3 className="font-bold text-base sm:text-lg text-orange-800 mb-4">Statistiche</h3>
+                                <div className="space-y-2 text-orange-500 text-sm">
+                                    <div className="flex justify-between"><span>Punti del mese:</span><span className="font-bold text-teal-500">{profileData.monthlyScore}</span></div>
+                                    <div className="flex justify-between"><span>Punti totali:</span><span className="font-bold text-teal-500">{profileData.totalScore}</span></div>
+                                    <div className="flex justify-between"><span>Contributi totali:</span><span className="font-bold text-teal-500">{profileData.contributionCount}</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const passTurn = async (storyId, storyData, lastUserId, { isRewrite=false, turnIndex=-1 } = {}) => {
+            const storyDocRef = doc(db, 'stories', storyId);
+            const previousBonusWords = storyData.turnHistory.slice(-1)[0]?.bonusWords.map(bw => bw.displayWord) || [];
+            const newBonusWords = await generateBonusWordsWithAI(storyData.theme || 'Fantasy', previousBonusWords);
+
+            const rejectedTurnIndex = Array.isArray(storyData.turnHistory)
+                ? storyData.turnHistory.findIndex(turn => turn.status === 'rejected')
+                : -1;
+            
+            if (rejectedTurnIndex > -1) {
+                console.log(`Trovato un turno rifiutato all'indice ${rejectedTurnIndex}. Priorità: correzione.`);
+                
+                const originalAuthorId = (storyData.turnHistory || [])[rejectedTurnIndex]?.userId;
+                if (!originalAuthorId) {
+                     console.error(`ERRORE: L'autore del turno rifiutato non esiste più. La storia è terminata.`);
+                     await updateDoc(storyDocRef, { status: 'completed', currentTurn: { userId: null } });
+                     return null;
+                }
+                
+                const nextPlayerId = originalAuthorId;
+
+                const nextUserSnap = await getDoc(doc(db, 'users', nextPlayerId));
+                if (!nextUserSnap.exists()) {
+                    console.error(`ERRORE: L'autore del turno rifiutato non esiste più. La storia è terminata.`);
+                    await updateDoc(storyDocRef, { status: 'completed', currentTurn: { userId: null } });
+                    return null;
+                }
+
+                await updateDoc(storyDocRef, {
+                    currentTurn: {
+                        userId: nextPlayerId,
+                        bonusWords: newBonusWords, // Utilizza le nuove parole bonus
+                        turnStartTime: serverTimestamp(),
+                        rewriteInfo: { turnIndex: rejectedTurnIndex, originalAuthorId: originalAuthorId }
+                    }
+                });
+                
+                // Notifica l'autore del turno di correggere il suo contributo
+                await addDoc(collection(db, `users/${nextPlayerId}/notifications`), {
+                    type: 'rewriteRequest',
+                    storyId,
+                    storyTitle: storyData.title,
+                    message: `Il tuo turno nella storia "${storyData.title}" è stato rifiutato. Per favore, correggilo!`,
+                    createdAt: serverTimestamp(),
+                    isRead: false
+                });
+
+                return nextUserSnap.data().displayName;
+            }
+
+            const allUsersSnapshot = await getDocs(collection(db, 'users'));
+            const allValidUsers = allUsersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            if (allValidUsers.length === 0) {
+                console.error("Nessun utente trovato nel database. Impossibile passare il turno.");
+                await updateDoc(storyDocRef, { status: 'completed', currentTurn: { userId: null } });
+                return null;
+            }
+
+            const candidateIds = storyData.isPrivate
+                ? storyData.participants?.filter(Boolean) ?? []
+                : allValidUsers.map(u => u.id);
+
+            const eligiblePlayers = candidateIds.filter(id => id !== lastUserId);
+
+            let nextPlayerId;
+
+            if (eligiblePlayers.length > 0) {
+                nextPlayerId = eligiblePlayers[Math.floor(Math.random() * eligiblePlayers.length)];
+            } else if (candidateIds.includes(lastUserId) && candidateIds.length > 0) {
+                nextPlayerId = lastUserId;
+                console.warn("Nessun altro giocatore disponibile. Il turno torna al giocatore precedente.");
+            } else {
+                console.log("Nessun giocatore valido trovato. La storia è terminata.");
+                await updateDoc(storyDocRef, { status: 'completed', currentTurn: { userId: null } });
+                return null;
+            }
+
+            const nextUserSnap = await getDoc(doc(db, 'users', nextPlayerId));
+            let finalPlayerId = nextPlayerId;
+
+            if (!nextUserSnap.exists()) {
+                console.error(`ERRORE: L'utente selezionato (${nextPlayerId}) non esiste più. Troviamo un'alternativa.`);
+                const remainingCandidates = candidateIds.filter(id => id !== nextPlayerId);
+                if (remainingCandidates.length > 0) {
+                    finalPlayerId = remainingCandidates[Math.floor(Math.random() * remainingCandidates.length)];
+                } else {
+                    console.log("Nessun giocatore di riserva valido trovato. La storia è terminata.");
+                    await updateDoc(storyDocRef, { status: 'completed', currentTurn: { userId: null } });
+                    return null;
+                }
+            }
+
+            const nextPlayer = allValidUsers.find(u => u.id === finalPlayerId);
+            if (!nextPlayer) {
+                 console.error(`ERRORE: L'ID del giocatore selezionato (${finalPlayerId}) non corrisponde a nessun utente valido. La storia è terminata per sicurezza.`);
+                 await updateDoc(storyDocRef, { status: 'completed', currentTurn: { userId: null } });
+                 return null;
+            }
+            
+            const newTurnData = {
+                userId: nextPlayer.id,
+                bonusWords: newBonusWords, // Utilizza le nuove parole bonus
+                turnStartTime: serverTimestamp()
+            };
+
+            await updateDoc(storyDocRef, {
+                currentTurn: newTurnData,
+            });
+
+            // Notifica il prossimo giocatore che è il suo turno
+            await addDoc(collection(db, `users/${nextPlayer.id}/notifications`), {
+                type: 'newTurn',
+                storyId,
+                storyTitle: storyData.title,
+                message: `È il tuo turno di scrivere nella storia "${storyData.title}"!`,
+                createdAt: serverTimestamp(),
+                isRead: false
+            });
+
+            console.log(`Turno passato con successo a ${nextPlayer.displayName} (ID: ${nextPlayer.id})`);
+            return nextPlayer.displayName;
+        };
+
+
+        const Leaderboard = ({ user, setView, setViewedUserUid }) => {
+            const [users, setUsers] = useState([]);
+            const [loading, setLoading] = useState(true);
+
+            useEffect(() => {
+                setLoading(true);
+                const usersRef = collection(db, `users`);
+                const q = query(usersRef);
+
+                const unsubscribe = onSnapshot(q, (snapshot) => {
+                    const usersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    usersData.sort((a, b) => b.monthlyScore - a.monthlyScore);
+                    setUsers(usersData);
+                    setLoading(false);
+                }, (error) => {
+                    console.error("Errore nel caricare la classifica:", error);
+                    setLoading(false);
+                });
+
+                return () => unsubscribe();
+            }, []);
+
+            return (
+                <div className="p-4 md:p-8 bg-blue-50 text-slate-800 font-inter min-h-screen">
+                    <header className="bg-white shadow-lg p-3 sm:p-4 flex items-center justify-between sticky top-0 z-20 border-b-2 border-orange-100">
+                        <div className="flex items-center space-x-2">
+                             <button onClick={() => setView('dashboard')} className="bg-teal-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="book" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Dashboard</span>
+                             </button>
+                             <button onClick={() => setView('library')} className="bg-indigo-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-indigo-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="book" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Libreria</span>
+                             </button>
+                        </div>
+                        <div className="flex-grow text-center">
+                            <h1 className="text-base sm:text-xl font-bold text-orange-800">Classifica del Mese</h1>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                            <button onClick={() => setView('profile')} className="bg-orange-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-orange-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="user" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Profilo</span>
+                            </button>
+                            {(user.role === 'admin' || user.role === 'super-author') && (
+                                <button onClick={() => setView('adminPanel')} className="bg-purple-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-purple-600 transition-all text-xs flex items-center space-x-1">
+                                    <Icon name="lock" className="w-4 h-4" />
+                                    <span className="hidden sm:inline">Admin</span>
+                                </button>
+                            )}
+                            <button onClick={() => {sessionStorage.removeItem('currentUser'); window.location.reload();}} className="bg-rose-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-rose-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="logout" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Esci</span>
+                            </button>
+                        </div>
+                    </header>
+                    
+                    {loading ? <Spinner /> : (
+                        <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-lg border border-orange-200">
+                            <ul className="divide-y divide-orange-200">
+                                {users.map((u, index) => (
+                                    <li key={u.id} className={`p-2 sm:p-4 flex items-center justify-between ${u.uid === user.uid ? 'bg-orange-50' : ''}`}>
+                                        <div className="flex items-center">
+                                            <span className={`font-bold text-sm sm:text-lg w-6 sm:w-10 ${index === 0 ? 'text-amber-500' : index === 1 ? 'text-orange-500' : index === 2 ? 'text-blue-500' : 'text-orange-400'}`}>#{index + 1}</span>
+                                            <div className="relative">
+                                                <div className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center text-2xl sm:text-3xl ml-2 sm:ml-4">
+                                                    {getBadgeByScore(u.totalScore).icon}
+                                                </div>
+                                                {u.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute bottom-0 right-0 w-3 h-3 sm:w-4 sm:h-4 text-yellow-500" />}
+                                            </div>
+                                            <div className="ml-2 sm:ml-4">
+                                                <button onClick={() => { setViewedUserUid(u.uid); setView('publicProfile'); }} className="font-semibold text-sm sm:text-base text-orange-800 hover:underline">{u.displayName}</button>
+                                                <p className="text-[10px] sm:text-sm text-orange-500">Punteggio totale: {u.totalScore}</p>
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="font-bold text-sm sm:text-xl text-teal-500">{u.monthlyScore}</p>
+                                            <p className="text-[10px] sm:text-sm text-orange-500">Punti del mese</p>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const ProfileView = ({ user, setView, setUser }) => {
+            const [userData, setUserData] = useState(user);
+            const [friendUsername, setFriendUsername] = useState('');
+            const [message, setMessage] = useState('');
+            const [friendsList, setFriendsList] = useState([]);
+            const [requests, setRequests] = useState([]);
+            const [loadingFriends, setLoadingFriends] = useState(false);
+            const [activeBadge, setActiveBadge] = useState(null);
+
+            useEffect(() => {
+                const userDocRef = doc(db, 'users', user.uid);
+                const unsubscribe = onSnapshot(userDocRef, (doc) => {
+                    if(doc.exists()){
+                        const data = {uid: doc.id, ...doc.data()};
+                        
+                        const highestBadge = getBadgeByScore(data.totalScore);
+                        if (highestBadge && data.activeBadgeId !== highestBadge.id) {
+                                updateDoc(doc, { activeBadgeId: highestBadge.id });
+                                data.activeBadgeId = highestBadge.id;
+                        }
+                        setActiveBadge(highestBadge);
+
+                        setUserData(data);
+                        sessionStorage.setItem('currentUser', JSON.stringify(data));
+                        setUser(data);
+                    }
+                });
+                return () => unsubscribe();
+            }, [user.uid, setUser]);
+
+            useEffect(() => {
+                if (userData?.friends?.length > 0) {
+                    setLoadingFriends(true);
+                    loadUsersByUid(userData.friends)
+                        .then(users => {
+                            setFriendsList(users);
+                            setLoadingFriends(false);
+                        })
+                        .catch(err => {
+                            console.error("Errore nel caricare gli amici:", err);
+                            setLoadingFriends(false);
+                        });
+                } else {
+                    setFriendsList([]);
+                }
+            }, [userData?.friends]);
+
+            useEffect(() => {
+                if (userData?.friendRequestsReceived?.length > 0) {
+                    loadUsersByUid(userData.friendRequestsReceived)
+                        .then(users => setRequests(users))
+                        .catch(err => console.error("Errore nel caricare le richieste:", err));
+                } else {
+                    setRequests([]);
+                }
+            }, [userData?.friendRequestsReceived]);
+
+            const handleAddFriend = async (e) => {
+                e.preventDefault();
+                const trimmedUsername = friendUsername.trim();
+                if (!trimmedUsername) return;
+                
+                const q = query(collection(db, 'users'), where("displayName_lowercase", "==", trimmedUsername.toLowerCase()));
+                const querySnapshot = await getDocs(q);
+
+                if (querySnapshot.empty) {
+                    setMessage(`Utente "${trimmedUsername}" non trovato.`);
+                    return;
+                }
+                
+                const friendDoc = querySnapshot.docs[0];
+                const friendData = {uid: friendDoc.id, ...friendDoc.data()};
+
+                if(friendData.uid === user.uid) {
+                    setMessage("Non puoi aggiungere te stesso.");
+                    return;
+                }
+                if((userData.friends || []).includes(friendData.uid)) {
+                    setMessage(`${friendData.displayName} è già tuo amico.`);
+                    return;
+                }
+                if((userData.friendRequestsSent || []).includes(friendData.uid)) {
+                    setMessage(`Hai già inviato una richiesta a ${friendData.displayName}.`);
+                    return;
+                }
+
+                const batch = writeBatch(db);
+                batch.update(doc(db, 'users', user.uid), { friendRequestsSent: arrayUnion(friendData.uid) });
+                batch.update(doc(db, 'users', friendData.uid), { friendRequestsReceived: arrayUnion(user.uid) });
+                await batch.commit();
+
+                setMessage(`Richiesta di amicizia inviata a ${friendData.displayName}!`);
+                setFriendUsername('');
+            };
+            
+            const handleFriendRequest = async (friendUid, action) => {
+                const batch = writeBatch(db);
+                const currentUserRef = doc(db, 'users', user.uid);
+                const friendRef = doc(db, 'users', friendUid);
+
+                batch.update(currentUserRef, { friendRequestsReceived: arrayRemove(friendUid) });
+                batch.update(friendRef, { friendRequestsSent: arrayRemove(user.uid) });
+
+                if (action === 'accept') {
+                    batch.update(currentUserRef, { friends: arrayUnion(friendUid) });
+                    batch.update(friendRef, { friends: arrayUnion(user.uid) });
+                }
+                await batch.commit();
+            };
+            
+            const handleBadgeChange = async (badgeId) => {
+                const userDocRef = doc(db, 'users', user.uid);
+                await updateDoc(userDocRef, { activeBadgeId: badgeId });
+            };
+            
+            const unlockedBadges = BADGES.filter(b => userData.totalScore >= b.scoreThreshold);
+            const currentBadge = activeBadge;
+
+
+            return (
+                <div className="p-4 md:p-8 bg-blue-50 text-slate-800 font-inter min-h-screen">
+                    <header className="bg-white shadow-lg p-3 sm:p-4 flex items-center justify-between sticky top-0 z-20 border-b-2 border-orange-100">
+                        <div className="flex items-center space-x-2">
+                             <button onClick={() => setView('dashboard')} className="bg-teal-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="book" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Dashboard</span>
+                             </button>
+                             <button onClick={() => setView('library')} className="bg-indigo-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-indigo-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="book" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Libreria</span>
+                             </button>
+                        </div>
+                        <div className="flex-grow text-center">
+                            <h1 className="text-base sm:text-xl font-bold text-orange-800">Il Tuo Profilo</h1>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                            <button onClick={() => setView('leaderboard')} className="bg-amber-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-amber-600 transition-colors text-xs flex items-center space-x-1">
+                                <span role="img" aria-label="trophy" className="w-4 h-4 flex items-center justify-center">🏆</span>
+                                <span className="hidden sm:inline">Classifica</span>
+                            </button>
+                            {(user.role === 'admin' || user.role === 'super-author') && (
+                                <button onClick={() => setView('adminPanel')} className="bg-purple-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-purple-600 transition-all text-xs flex items-center space-x-1">
+                                    <Icon name="lock" className="w-4 h-4" />
+                                    <span className="hidden sm:inline">Admin</span>
+                                </button>
+                            )}
+                            <button onClick={() => {sessionStorage.removeItem('currentUser'); window.location.reload();}} className="bg-rose-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-rose-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="logout" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Esci</span>
+                            </button>
+                        </div>
+                    </header>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div className="md:col-span-1 space-y-6">
+                            <div className="bg-white p-6 rounded-2xl shadow-lg text-center border border-orange-200">
+                                <div className="relative inline-block text-4xl mb-4">
+                                     <div className="relative inline-block">
+                                        <div className="relative">
+                                            <div className="w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center text-5xl sm:text-6xl text-orange-600 mx-auto">
+                                                {currentBadge ? currentBadge.icon : '👤'}
+                                            </div>
+                                            {userData.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 w-6 h-6 sm:w-8 sm:h-8 text-yellow-500" />}
+                                        </div>
+                                    </div>
+                                </div>
+                                <h2 className="text-xl sm:text-2xl font-bold text-orange-800 mt-4">{userData.displayName}</h2>
+                                {currentBadge && <p className="text-sm font-semibold text-orange-600">{currentBadge.name}</p>}
+                                <p className="text-xs text-orange-500">ID: <strong className="select-all">{userData.uid}</strong></p>
+                            </div>
+                            <div className="bg-white p-6 rounded-2xl shadow-lg border border-orange-200">
+                                 <h3 className="font-bold text-base sm:text-lg text-orange-800 mb-4">Statistiche</h3>
+                                 <div className="space-y-2 text-orange-500 text-sm">
+                                    <div className="flex justify-between"><span>Punti del mese:</span><span className="font-bold text-teal-500">{userData.monthlyScore}</span></div>
+                                    <div className="flex justify-between"><span>Punti totali:</span><span className="font-bold text-teal-500">{userData.totalScore}</span></div>
+                                    <div className="flex justify-between"><span>Contributi totali:</span><span className="font-bold text-teal-500">{userData.contributionCount}</span></div>
+                                    <div className="flex justify-between"><span>Amici:</span><span className="font-bold text-teal-500">{friendsList?.length || 0}</span></div>
+                                 </div>
+                            </div>
+                        </div>
+                        <div className="md:col-span-2 space-y-6">
+                            <div className="bg-white p-6 rounded-2xl shadow-lg border border-orange-200">
+                                <h3 className="font-bold text-base sm:text-lg text-orange-800 mb-4">I tuoi Badge</h3>
+                                <div className="flex flex-wrap gap-4">
+                                    {BADGES.map(badge => {
+                                        const isUnlocked = userData.totalScore >= badge.scoreThreshold;
+                                        const isCurrent = currentBadge && currentBadge.id === badge.id;
+                                        return (
+                                            <div key={badge.id} onClick={() => isUnlocked && handleBadgeChange(badge.id)} className={`p-2 rounded-xl shadow text-center w-28 sm:w-36 transition-all cursor-pointer
+                                                ${isUnlocked ? 'bg-orange-100 hover:bg-orange-200' : 'bg-gray-100 cursor-not-allowed'}
+                                                ${isCurrent ? 'border-4 border-teal-400' : ''}`}>
+                                                <div className={`text-3xl sm:text-4xl ${isUnlocked ? '' : 'grayscale opacity-50'}`}>
+                                                    {badge.icon}
+                                                </div>
+                                                <p className="mt-1 text-xs sm:text-sm font-semibold text-orange-800">{badge.name}</p>
+                                                {!isUnlocked && (
+                                                    <p className="mt-1 text-[10px] text-orange-500">
+                                                        {badge.scoreThreshold - userData.totalScore} punti rimanenti
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="bg-white p-6 rounded-2xl shadow-lg border border-orange-200">
+                                <h3 className="font-bold text-base sm:text-lg text-orange-800 mb-4">Gestisci Amici</h3>
+                                <form onSubmit={handleAddFriend} className="flex gap-2 mb-4">
+                                    <input type="text" value={friendUsername} onChange={(e) => setFriendUsername(e.target.value)} placeholder="Username amico" className="flex-grow px-2 py-1 text-sm sm:px-4 sm:py-2 bg-orange-50 rounded-lg border border-orange-200 text-slate-800 placeholder-orange-400 focus:outline-none focus:ring-2 focus:ring-teal-400 transition-all"/>
+                                    <button type="submit" className="bg-teal-500 text-white font-bold py-2 px-3 sm:px-6 rounded-xl hover:bg-teal-600 transition duration-300 text-sm">Aggiungi</button>
+                                </form>
+                                {message && <p className="text-xs text-center p-2 bg-orange-100 rounded-xl mb-4 text-orange-500">{message}</p>}
+                                
+                                {requests.length > 0 && (
+                                    <div className="mb-4">
+                                        <h4 className="font-semibold text-orange-800 mb-2 text-sm">Richieste Ricevute ({requests.length})</h4>
+                                        <ul className="space-y-2 max-h-48 overflow-y-auto">
+                                            {requests.map(req => (
+                                                <li key={req.uid} className="flex items-center justify-between bg-orange-100 p-3 rounded-xl">
+                                                    <div className="flex items-center">
+                                                        <div className="w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center text-base sm:text-xl mr-2 sm:mr-3">
+                                                            {getBadgeByScore(req.totalScore).icon}
+                                                        </div>
+                                                        <span className="ml-1 sm:ml-3 font-semibold text-orange-800 text-sm">{req.displayName}</span>
+                                                    </div>
+                                                    <div className="space-x-1 sm:space-x-2">
+                                                        <button onClick={() => handleFriendRequest(req.uid, 'accept')} className="bg-green-500 text-white px-2 py-1 text-[10px] sm:text-sm rounded-lg hover:bg-green-600">Accetta</button>
+                                                        <button onClick={() => handleFriendRequest(req.uid, 'decline')} className="bg-red-500 text-white px-2 py-1 text-[10px] sm:text-sm rounded-lg hover:bg-red-600">Rifiuta</button>
+                                                    </div>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                <h4 className="font-semibold text-orange-800 mb-2 text-sm">Lista Amici ({friendsList.length})</h4>
+                                <ul className="space-y-2 max-h-48 overflow-y-auto">
+                                    {friendsList.map(friend => (
+                                        <li key={friend.uid} className="flex items-center bg-orange-100 p-3 rounded-xl">
+                                            <div className="relative">
+                                                <div className="w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center text-base sm:text-xl">
+                                                    {getBadgeByScore(friend.totalScore).icon}
+                                                </div>
+                                                {friend.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute bottom-0 right-0 w-3 h-3 sm:w-4 sm:h-4 text-yellow-500" />}
+                                            </div>
+                                            <span className="ml-1 sm:ml-3 font-semibold text-orange-800 text-sm">{friend.displayName}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const AdminPanel = ({ user, setView, setCurrentStoryId, setViewedUserUid }) => {
+            const [requests, setRequests] = useState([]);
+            const [usersList, setUsersList] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [processingId, setProcessingId] = useState(null);
+            const [allStories, setAllStories] = useState([]);
+            const [viewMode, setViewMode] = useState('revisions'); // 'revisions' or 'stories' or 'users'
+            const [searchTerm, setSearchTerm] = useState('');
+            const [showDeleteUserConfirm, setShowDeleteUserConfirm] = useState(false);
+            const [userToDelete, setUserToDelete] = useState(null);
+
+            useEffect(() => {
+                const q = query(collection(db, 'revisionRequests'), where('status', '==', 'pending'));
+                const unsubscribe = onSnapshot(q, (snapshot) => {
+                    const reqs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setRequests(reqs);
+                    setLoading(false);
+                });
+
+                const storiesQuery = query(collection(db, 'stories'));
+                const unsubStories = onSnapshot(storiesQuery, (snapshot) => {
+                    const stories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setAllStories(stories);
+                });
+
+                const usersQuery = query(collection(db, 'users'));
+                const unsubUsers = onSnapshot(usersQuery, (snapshot) => {
+                    setUsersList(snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() })));
+                });
+
+                return () => {
+                    unsubscribe();
+                    unsubStories();
+                    unsubUsers();
+                };
+            }, []);
+
+            const handleRevision = async (request, action) => {
+                setProcessingId(request.id);
+                const requestRef = doc(db, 'revisionRequests', request.id);
+
+                try {
+                    if (action === 'approve') {
+                        const storyRef = doc(db, 'stories', request.storyId);
+                        const storySnap = await getDoc(storyRef);
+                        if (!storySnap.exists()) throw new Error("Storia non trovata!");
+
+                        const storyData = storySnap.data();
+                        const newTurnHistory = [...storyData.turnHistory];
+                        
+                        if (newTurnHistory[request.turnIndex]) {
+                            newTurnHistory[request.turnIndex].text = request.proposedText;
+                            newTurnHistory[request.turnIndex].revisedBy = user.displayName;
+                        } else {
+                            throw new Error("Indice del turno non valido!");
+                        }
+
+                        const newFullText = newTurnHistory.map(t => t.text).join('\n\n');
+
+                        const batch = writeBatch(db);
+                        batch.update(storyRef, {
+                            turnHistory: newTurnHistory,
+                            fullText: newFullText
+                        });
+                        batch.update(requestRef, { status: 'approved' });
+                        await batch.commit();
+
+                    } else {
+                        await updateDoc(requestRef, { status: 'rejected' });
+                    }
+                } catch (error) {
+                    console.error("Errore durante la revisione:", error);
+                    alert("Si è verificato un errore: " + error.message);
+                } finally {
+                    setProcessingId(null);
+                }
+            };
+            
+            const handlePromoteUser = async (targetUserUid) => {
+                try {
+                    const targetUserRef = doc(db, 'users', targetUserUid);
+                    await updateDoc(targetUserRef, { role: 'super-author' });
+                } catch (error) {
+                    console.error("Errore durante la promozione:", error);
+                    alert("Impossibile promuovere l'utente.");
+                }
+            };
+            
+            const handleDemoteUser = async (targetUserUid) => {
+                 try {
+                    const targetUserRef = doc(db, 'users', targetUserUid);
+                    await updateDoc(targetUserRef, { role: 'user' });
+                } catch (error) {
+                    console.error("Errore durante la retrocessione:", error);
+                    alert("Impossibile retrocedere l'utente.");
+                }
+            };
+
+            const handleDeleteUser = async () => {
+                if (!userToDelete) return;
+                try {
+                    await deleteDoc(doc(db, "users", userToDelete.uid));
+                    setShowDeleteUserConfirm(false);
+                    setUserToDelete(null);
+                } catch (error) {
+                    console.error("Errore durante l'eliminazione dell'utente:", error);
+                    alert("Impossibile eliminare l'utente.");
+                }
+            };
+
+            const handleBanUser = async (targetUserUid) => {
+                try {
+                    const targetUserRef = doc(db, 'users', targetUserUid);
+                    await updateDoc(targetUserRef, { banned: true });
+                } catch (error) {
+                    console.error("Errore durante il ban dell'utente:", error);
+                    alert("Impossibile bannare l'utente.");
+                }
+            };
+
+            const handleUnbanUser = async (targetUserUid) => {
+                try {
+                    const targetUserRef = doc(db, 'users', targetUserUid);
+                    await updateDoc(targetUserRef, { banned: false });
+                } catch (error) {
+                    console.error("Errore durante lo sban dell'utente:", error);
+                    alert("Impossibile sbannare l'utente.");
+                }
+            };
+
+            const handleSelectStory = (storyId) => {
+                setCurrentStoryId(storyId);
+                setView('adminStoryView');
+            };
+            
+            const handleUserClick = (targetUserUid) => {
+                setViewedUserUid(targetUserUid);
+                setView('publicProfile');
+            };
+            
+            const handleDeleteRevisionRequest = async (requestId) => {
+                try {
+                    await deleteDoc(doc(db, 'revisionRequests', requestId));
+                } catch (err) {
+                    console.error("Errore nell'eliminare la richiesta di revisione:", err);
+                }
+            };
+
+            const filteredStories = allStories.filter(story => story.title.toLowerCase().includes(searchTerm.toLowerCase()));
+            const filteredUsers = usersList.filter(u => u.displayName_lowercase.includes(searchTerm.toLowerCase()));
+
+            return (
+                <div className="p-4 md:p-8 bg-purple-50 text-slate-800 font-inter min-h-screen">
+                    <header className="bg-white shadow-lg p-3 sm:p-4 flex items-center justify-between sticky top-0 z-20 border-b-2 border-purple-200">
+                         <div className="flex items-center space-x-2">
+                             <button onClick={() => setView('dashboard')} className="bg-teal-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="book" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Dashboard</span>
+                             </button>
+                             <button onClick={() => setView('library')} className="bg-indigo-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-indigo-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="book" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Libreria</span>
+                             </button>
+                        </div>
+                        <div className="flex-grow text-center">
+                            <h1 className="text-base sm:text-xl font-bold text-purple-800">Pannello Admin</h1>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                             <button onClick={() => setView('profile')} className="bg-orange-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-orange-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="user" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Profilo</span>
+                            </button>
+                            <button onClick={() => {sessionStorage.removeItem('currentUser'); window.location.reload();}} className="bg-rose-500 text-white font-bold py-2 px-3 rounded-lg hover:bg-rose-600 transition-colors text-xs flex items-center space-x-1">
+                                <Icon name="logout" className="w-4 h-4" />
+                                <span className="hidden sm:inline">Esci</span>
+                            </button>
+                        </div>
+                    </header>
+                    <main className="mt-6 sm:mt-8">
+                         <div className="flex justify-center mb-4 space-x-2">
+                            <button onClick={() => setViewMode('revisions')} className={`py-2 px-4 rounded-lg font-semibold text-sm ${viewMode === 'revisions' ? 'bg-purple-500 text-white' : 'bg-slate-200'}`}>Revisioni</button>
+                            <button onClick={() => setViewMode('stories')} className={`py-2 px-4 rounded-lg font-semibold text-sm ${viewMode === 'stories' ? 'bg-purple-500 text-white' : 'bg-slate-200'}`}>Tutte le Storie</button>
+                            <button onClick={() => setViewMode('users')} className={`py-2 px-4 rounded-lg font-semibold text-sm ${viewMode === 'users' ? 'bg-purple-500 text-white' : 'bg-slate-200'}`}>Utenti</button>
+                        </div>
+                        {loading ? <Spinner /> : (
+                            <>
+                                {viewMode === 'revisions' && (
+                                    requests.length === 0 ? (
+                                        <p className="text-center text-purple-600 bg-white p-4 rounded-xl shadow text-sm">Nessuna richiesta di revisione pendente.</p>
+                                    ) : (
+                                        <div className="space-y-4">
+                                            {requests.map(req => (
+                                                <div key={req.id} className="bg-white p-4 rounded-xl shadow-lg border-l-4 border-amber-400">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <div>
+                                                            <h4 className="font-bold text-purple-800 text-sm mb-1">Segnalazione di: {req.reporterName}</h4>
+                                                            <p className="text-xs text-slate-600">Tipo di problema: {req.problemType}</p>
+                                                        </div>
+                                                        <button onClick={() => handleDeleteRevisionRequest(req.id)} className="text-red-400 hover:text-red-600 p-1">
+                                                            <Icon name="trash" className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                    <p className="text-xs text-slate-600 mb-2">Descrizione: {req.description}</p>
+                                                    <h5 className="font-semibold text-purple-700 mt-2 text-xs">Testo originale:</h5>
+                                                    <p className="text-xs bg-gray-100 p-2 rounded-md whitespace-pre-wrap mb-2">{req.originalText}</p>
+                                                    <h5 className="font-semibold text-purple-700 text-xs">Testo proposto:</h5>
+                                                    <textarea
+                                                        value={req.proposedText}
+                                                        readOnly
+                                                        rows="3"
+                                                        className="w-full mt-1 p-2 border rounded-md bg-gray-100 text-gray-800 text-xs"
+                                                    />
+                                                    <div className="flex justify-end space-x-2 mt-2">
+                                                        <button onClick={() => handleRevision(req, 'approve')} disabled={processingId === req.id} className="bg-green-500 text-white py-1 px-2 text-xs rounded-lg hover:bg-green-600 disabled:bg-green-300 transition-colors">
+                                                            {processingId === req.id ? <Spinner /> : "Approva"}
+                                                        </button>
+                                                        <button onClick={() => handleRevision(req, 'reject')} disabled={processingId === req.id} className="bg-red-500 text-white py-1 px-2 text-xs rounded-lg hover:bg-red-600 disabled:bg-red-300 transition-colors">
+                                                            Rifiuta
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )
+                                )}
+                                {viewMode === 'stories' && (
+                                    <div>
+                                        <input
+                                            type="text"
+                                            placeholder="Cerca storie per titolo..."
+                                            className="w-full p-2 text-sm mb-4 rounded-xl bg-white border-purple-200 text-slate-800 placeholder-purple-400 focus:ring-purple-400 focus:border-purple-400 transition-all"
+                                            value={searchTerm}
+                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                        />
+                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {filteredStories.map(story => (
+                                                <div key={story.id} onClick={() => handleSelectStory(story.id)} className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-shadow cursor-pointer border-l-4 border-slate-400">
+                                                    <div className="p-4">
+                                                        <h4 className="font-bold text-sm text-slate-800 truncate">{story.title}</h4>
+                                                        <p className="text-xs text-slate-500 mt-1">Da: {story.creatorName} | Tema: {story.theme}</p>
+                                                        <p className="text-xs text-slate-600 mt-2 line-clamp-3 h-12">
+                                                            {story.fullText ? `"${story.fullText.slice(-200)}"` : "Inizio vuoto..."}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {viewMode === 'users' && (
+                                    <div>
+                                        <input
+                                            type="text"
+                                            placeholder="Cerca utenti per username..."
+                                            className="w-full p-2 text-sm mb-4 rounded-xl bg-white border-purple-200 text-slate-800 placeholder-purple-400 focus:ring-purple-400 focus:border-purple-400 transition-all"
+                                            value={searchTerm}
+                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                        />
+                                        <ul className="space-y-4">
+                                            {filteredUsers.map(u => (
+                                                <li key={u.uid} className="bg-white p-4 rounded-xl shadow-lg flex items-center justify-between">
+                                                    <div className="flex items-center">
+                                                        <div className="relative">
+                                                             <div className="w-8 h-8 flex items-center justify-center text-xl">
+                                                                {getBadgeByScore(u.totalScore).icon}
+                                                            </div>
+                                                            {u.role === 'super-author' && <Icon name="superAuthorBadge" className="absolute bottom-0 right-0 w-3 h-3 text-yellow-500" />}
+                                                        </div>
+                                                        <div className="ml-2">
+                                                             <button onClick={() => handleUserClick(u.uid)} className="font-bold text-sm text-slate-800 hover:underline">{u.displayName}</button>
+                                                            <p className="text-xs text-slate-500">Ruolo: {u.role}</p>
+                                                        </div>
+                                                    </div>
+                                                    {user.role === 'admin' && u.role !== 'admin' && (
+                                                        <div className="flex space-x-1">
+                                                            {u.banned ? (
+                                                                <button onClick={() => handleUnbanUser(u.uid)} className="bg-slate-500 text-white text-[10px] px-2 py-1 rounded-lg hover:bg-slate-600 transition-colors">
+                                                                    Rimuovi Ban
+                                                                </button>
+                                                            ) : (
+                                                                <button onClick={() => handleBanUser(u.uid)} className="bg-yellow-500 text-white text-[10px] px-2 py-1 rounded-lg hover:bg-yellow-600 transition-colors">
+                                                                    Banna
+                                                                </button>
+                                                            )}
+                                                            {u.role === 'super-author' ? (
+                                                                <button onClick={() => handleDemoteUser(u.uid)} className="bg-red-500 text-white text-[10px] px-2 py-1 rounded-lg hover:bg-red-600 transition-colors">
+                                                                    Rimuovi Super Autore
+                                                                </button>
+                                                            ) : (
+                                                                <button onClick={() => handlePromoteUser(u.uid)} className="bg-green-500 text-white text-[10px] px-2 py-1 rounded-lg hover:bg-green-600 transition-colors">
+                                                                    Promuovi a Super Autore
+                                                                </button>
+                                                            )}
+                                                            <button onClick={() => { setShowDeleteUserConfirm(true); setUserToDelete(u); }} className="bg-red-500 text-white text-[10px] px-2 py-1 rounded-lg hover:bg-red-600 transition-colors">
+                                                                Elimina
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </main>
+                    {showDeleteUserConfirm && (
+                        <ConfirmationModal
+                            message={`Sei sicuro di voler eliminare l'utente ${userToDelete.displayName}? L'azione è irreversibile.`}
+                            onConfirm={handleDeleteUser}
+                            onCancel={() => { setShowDeleteUserConfirm(false); setUserToDelete(null); }}
+                            confirmText="Elimina Utente"
+                        />
+                    )}
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [user, setUser] = useState(null);
+            const [loadingAuth, setLoadingAuth] = useState(true);
+            const [view, setView] = useState('auth');
+            const [currentStoryId, setCurrentStoryId] = useState(null);
+            const [viewedUserUid, setViewedUserUid] = useState(null);
+            
+            useEffect(() => {
+                const storedUser = sessionStorage.getItem('currentUser');
+                if (storedUser) {
+                    const parsedUser = JSON.parse(storedUser);
+                    setUser(parsedUser);
+                    setView('dashboard');
+                } else {
+                    const createAdmin = async () => {
+                        const adminUserRef = doc(db, 'users', 'admin-gabri');
+                        const adminUserSnap = await getDoc(adminUserRef);
+                        if (!adminUserSnap.exists()) {
+                            const adminData = {
+                                displayName: 'Gabri',
+                                displayName_lowercase: 'gabri',
+                                password: 'admin',
+                                monthlyScore: 9999,
+                                totalScore: 9999,
+                                contributionCount: 100,
+                                friends: [],
+                                friendRequestsSent: [],
+                                friendRequestsReceived: [],
+                                avatarId: 'avatar5',
+                                storiesData: {},
+                                role: 'admin',
+                                banned: false,
+                                createdAt: serverTimestamp(),
+                            };
+                            const highestBadge = getBadgeByScore(adminData.totalScore);
+                            await setDoc(adminUserRef, { ...adminData, activeBadgeId: highestBadge ? highestBadge.id : null });
+                        }
+                    };
+                    createAdmin();
+                }
+                setLoadingAuth(false);
+            }, []);
+
+            if (loadingAuth) {
+                return <div className="flex h-screen w-screen items-center justify-center"><Spinner /></div>;
+            }
+
+            if (!user) {
+                return <AuthComponent setUser={(u) => { setUser(u); setView('dashboard'); }} />;
+            }
+            
+            const hasAdminAccess = user.role === 'admin' || user.role === 'super-author';
+
+            switch (view) {
+                case 'dashboard':
+                    return <Dashboard user={user} setView={setView} setCurrentStoryId={setCurrentStoryId} />;
+                case 'library':
+                    return <LibraryView user={user} setView={setView} setCurrentStoryId={setCurrentStoryId} />;
+                case 'story':
+                    return <StoryView user={user} storyId={currentStoryId} setView={setView} setViewedUserUid={setViewedUserUid} />;
+                case 'adminStoryView':
+                    if (!hasAdminAccess) return <Dashboard user={user} setView={setView} />;
+                    return <StoryView user={user} storyId={currentStoryId} setView={setView} isAdminView={true} setViewedUserUid={setViewedUserUid} />;
+                case 'leaderboard':
+                    return <Leaderboard user={user} setView={setView} setViewedUserUid={setViewedUserUid} />;
+                case 'profile':
+                    return <ProfileView user={user} setUser={setUser} setView={setView} />;
+                case 'publicProfile':
+                    return <PublicProfileView user={user} setView={setView} userId={viewedUserUid} setViewedUserUid={setViewedUserUid} />;
+                case 'adminPanel':
+                    if (!hasAdminAccess) return <Dashboard user={user} setView={setView} />;
+                    return <AdminPanel user={user} setView={setView} setCurrentStoryId={setCurrentStoryId} setViewedUserUid={setViewedUserUid} />;
+                default:
+                    return <Dashboard user={user} setView={setView} setCurrentStoryId={setCurrentStoryId} />;
+            }
+        };
+
+        const container = document.getElementById('root');
+        const root = ReactDOM.createRoot(container);
+        root.render(<App />);
+    </script>
+</body>
+</html>
