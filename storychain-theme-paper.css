@@ -33,6 +33,12 @@ body{
   /* account for notches */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overflow-x: hidden;
+  /* Fix for Mac cursor issues */
+  cursor: default;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
 }
 
 /* desk rim vignette */
@@ -104,6 +110,12 @@ button.bg-purple-500{
   text-shadow: 0 1px 0 rgba(255,255,255,.35);
   box-shadow: 0 10px 22px rgba(234,88,12,.22);
   transition: transform .14s ease, box-shadow .25s ease, filter .2s ease;
+  /* Fix for Mac cursor issues */
+  cursor: pointer !important;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
 }
 button.bg-purple-500{
   background-image: linear-gradient(180deg, rgba(160, 98, 255,1), rgba(59,130,246,1)) !important;
@@ -123,6 +135,12 @@ input[type="text"], input[type="password"], textarea{
   border:1px solid rgba(0,0,0,.08) !important;
   background: rgba(255,255,255,.9) !important;
   transition: box-shadow .2s ease, border-color .2s ease, transform .06s ease;
+  /* Fix for Mac cursor issues */
+  cursor: text !important;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 input:focus, textarea:focus{
   outline: none;
@@ -175,6 +193,24 @@ input:focus, textarea:focus{
 
 /* ensure no outer gaps on mobile */
 .min-h-screen{ min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+
+/* Mac cursor fixes - ensure all interactive elements have proper cursor */
+button, a, [role="button"], [onclick], .cursor-pointer, [class*="cursor-pointer"] {
+  cursor: pointer !important;
+}
+
+button:disabled, [disabled] {
+  cursor: not-allowed !important;
+}
+
+input, textarea, [contenteditable="true"] {
+  cursor: text !important;
+}
+
+/* Fix for elements that should be clickable but might have cursor issues on Mac */
+[onclick], [class*="hover:"], .hover\:bg-orange-100, .hover\:bg-teal-100 {
+  cursor: pointer !important;
+}
 
 /* --- smart rectangular topbar buttons (uniform size) --- */
 .sc-topbar{ display: flex; align-items: center; gap: .5rem; }
